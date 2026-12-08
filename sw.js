@@ -1,8 +1,8 @@
 // Thirty service worker: offline app shell + "Share to Thirty" from the gallery.
-const SHELL = 'thirty-shell-v6';
+const SHELL = 'thirty-shell-v7';
 const FONTS = 'thirty-fonts-v1';
 const SHARE = 'thirty-share';
-const FILES = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png', './icons/apple-touch-icon.png'];
+const FILES = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png', './icons/apple-touch-icon.png', './mp4box.all.min.js'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(SHELL).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
