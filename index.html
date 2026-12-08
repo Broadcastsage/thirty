@@ -74,6 +74,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .clip label{display:grid;grid-template-columns:44px minmax(0,1fr);align-items:center;font-size:12px;color:var(--mute)}
 .clip select{width:auto;padding:4px 8px;font-size:14px;min-height:34px;margin-top:4px}
 .clip .sp{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--mute);flex-wrap:wrap}
+.pairnote{color:var(--teal);font-weight:600}
 .kept{position:relative;height:10px;border-radius:5px;background:var(--soft);margin:6px 0 2px;overflow:hidden}
 .kept i{position:absolute;top:0;bottom:0;background:var(--acc)}
 .cut{border-left:3px solid var(--acc);padding:4px 0 4px 10px;margin-top:8px}
@@ -171,7 +172,7 @@ input[type=number]{width:96px}
   <section class="steps">
     <div class="card">
       <h2><em>1</em> Clips</h2>
-      <p class="hint">They play top to bottom and get <b>sped up automatically</b> so the whole video lands on your length (step 2) — no trimming needed. Set a clip's own speed if you want it different, and trim only if you want to cut a part out.</p>
+      <p class="hint">They play top to bottom and get <b>sped up automatically</b> so the whole video lands on your length (step 2) — no trimming needed. Set a clip's own speed if you want it different, cut out parts you don't need, or play two clips at once with <b>Play together</b>.</p>
       <label class="btn file"><input type="file" id="clipIn" accept="video/*" multiple>Add videos</label>
       <ol class="clips" id="clipList"></ol>
     </div>
@@ -331,13 +332,20 @@ const tiny=document.createElement('canvas'),tg=tiny.getContext('2d');
 function setFormat(){const [W,H]=FORMATS[S.prefs.fmt]||FORMATS['9x16'];const rl=S.prefs.fmt==='9x16';$('#safeChk').closest('label').style.display=rl?'':'none';if(!rl)$('#safe').hidden=true;$('#shapeNote').textContent=S.prefs.fmt==='16x9'?'Landscape plays full-width when people turn their phone sideways, and on YouTube or Facebook. On Instagram it shows as a feed post with bars above and below; Reels are made vertical.':'';cv.width=W;cv.height=H;tiny.width=Math.round(W/20);tiny.height=Math.round(H/20);$('#phone').style.aspectRatio=W+'/'+H;drawIdle()}
 function wrapText(text,maxW){const words=String(text).split(/\s+/).filter(Boolean),lines=[];let line='';for(const w of words){const t=line?line+' '+w:w;if(g.measureText(t).width>maxW&&line){lines.push(line);line=w}else line=t}if(line)lines.push(line);return lines}
 function rr(x,y,w,h,r){g.beginPath();if(g.roundRect)g.roundRect(x,y,w,h,r);else g.rect(x,y,w,h)}
-function paint(x,src,sw,sh,rot,W,H,mode){const odd=rot%180!==0,ew=odd?sh:sw,eh=odd?sw:sh,k=mode==='cover'?Math.max(W/ew,H/eh):Math.min(W/ew,H/eh);x.save();x.translate(W/2,H/2);if(rot)x.rotate(rot*Math.PI/180);x.drawImage(src,-sw*k/2,-sh*k/2,sw*k,sh*k);x.restore()}
-function drawBase(src,sw,sh,rot){
-  const W=cv.width,H=cv.height;g.fillStyle='#000';g.fillRect(0,0,W,H);if(!sw||!sh)return;
-  const ar=rot%180?sh/sw:sw/sh;
-  if(S.prefs.fit==='blur'&&Math.abs(ar-W/H)>0.02){paint(tg,src,sw,sh,rot,tiny.width,tiny.height,'cover');g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';g.drawImage(tiny,0,0,W,H);g.fillStyle='rgba(0,0,0,.3)';g.fillRect(0,0,W,H);paint(g,src,sw,sh,rot,W,H,'contain')}
-  else paint(g,src,sw,sh,rot,W,H,'cover');
+function paint(x,src,sw,sh,rot,X,Y,W,H,mode){const odd=rot%180!==0,ew=odd?sh:sw,eh=odd?sw:sh,k=mode==='cover'?Math.max(W/ew,H/eh):Math.min(W/ew,H/eh);x.save();x.translate(X+W/2,Y+H/2);if(rot)x.rotate(rot*Math.PI/180);x.drawImage(src,-sw*k/2,-sh*k/2,sw*k,sh*k);x.restore()}
+function drawBase(src,sw,sh,rot,R){
+  const W=cv.width,H=cv.height;R=R||{x:0,y:0,w:W,h:H};
+  g.save();g.beginPath();g.rect(R.x,R.y,R.w,R.h);g.clip();g.fillStyle='#000';g.fillRect(R.x,R.y,R.w,R.h);
+  if(sw&&sh){
+    const ar=rot%180?sh/sw:sw/sh;
+    if(S.prefs.fit==='blur'&&Math.abs(ar-R.w/R.h)>0.02){const tw=Math.max(8,Math.round(R.w/20)),th=Math.max(8,Math.round(R.h/20));if(tiny.width!==tw)tiny.width=tw;if(tiny.height!==th)tiny.height=th;paint(tg,src,sw,sh,rot,0,0,tw,th,'cover');g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';g.drawImage(tiny,R.x,R.y,R.w,R.h);g.fillStyle='rgba(0,0,0,.3)';g.fillRect(R.x,R.y,R.w,R.h);paint(g,src,sw,sh,rot,R.x,R.y,R.w,R.h,'contain')}
+    else paint(g,src,sw,sh,rot,R.x,R.y,R.w,R.h,'cover');
+  }
+  g.restore();
 }
+function rectsFor(lay){const W=cv.width,H=cv.height,hw=Math.round(W/2),hh=Math.round(H/2);return lay==='side'?[{x:0,y:0,w:hw,h:H},{x:hw,y:0,w:W-hw,h:H}]:[{x:0,y:0,w:W,h:hh},{x:0,y:hh,w:W,h:H-hh}]}
+function drawDivider(lay){const W=cv.width,H=cv.height,d=Math.round(Math.min(W,H)*0.006);g.fillStyle='#000';if(lay==='side')g.fillRect(Math.round(W/2-d/2),0,d,H);else g.fillRect(0,Math.round(H/2-d/2),W,d)}
+function drawSlotStill(sl,t){if(sl.sub){const [a,b]=rectsFor(sl.lay);drawBase(sl.main.v,sl.main.v.videoWidth,sl.main.v.videoHeight,sl.main.rot||0,a);drawBase(sl.sub.v,sl.sub.v.videoWidth,sl.sub.v.videoHeight,sl.sub.rot||0,b);drawDivider(sl.lay);drawOverlay(t)}else drawFrame(sl.main,t)}
 function drawOverlay(t){
   const W=cv.width,H=cv.height,P=S.prefs,M=Math.min(W,H);
   if(E.hook&&E.hook.trim()&&t<P.hookSecs){
@@ -350,7 +358,7 @@ function drawOverlay(t){
   if(P.handle){const fs=Math.round(M*0.034),y=H*(W>H?0.86:0.735);g.font='700 '+fs+'px Archivo, system-ui, sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillStyle='rgba(0,0,0,.45)';const w=g.measureText(P.handle).width+fs*1.2;rr((W-w)/2,y-fs*0.8,w,fs*1.6,fs*0.8);g.fill();g.fillStyle='#fff';g.fillText(P.handle,W/2,y)}
 }
 function drawFrame(c,t){drawBase(c.v,c.v.videoWidth,c.v.videoHeight,c.rot||0);drawOverlay(t)}
-function drawIdle(){if(running)return;const c=clips.find(c=>c.ok);$('#empty').hidden=!!clips.length;if(c)drawFrame(c,0);else{g.fillStyle='#000';g.fillRect(0,0,cv.width,cv.height)}}
+function drawIdle(){if(running)return;const sl=plan().slots[0];$('#empty').hidden=!!clips.length;if(sl)drawSlotStill(sl,0);else{g.fillStyle='#000';g.fillRect(0,0,cv.width,cv.height)}}
 
 /* ---------- media ---------- */
 const pool=$('#pool');
@@ -371,11 +379,13 @@ function addClip(f){
 }
 function keptBar(c){return segsOf(c).map(([x,y])=>`<i style="left:${x/c.dur*100}%;width:${(y-x)/c.dur*100}%"></i>`).join('')}
 function renderClips(){
+  const pl0=plan();
   $('#clipList').innerHTML=clips.map((c,i)=>`<li class="clip" data-id="${c.id}">
     ${c.thumb?`<img src="${c.thumb}" alt="" style="transform:rotate(${c.rot||0}deg)">`:'<div class="ph"></div>'}
     <div><div class="nm">${i+1}. ${esc(c.name)}</div>
     ${c.err?'<div class="warn">This browser can\'t play this file. iPhone HEVC videos may need Safari, or export them as "Most Compatible".</div>':c.ok?`<div class="meta" data-meta></div>
-    <div class="sp">Speed <select data-sp aria-label="Speed of clip ${i+1}">${SPEEDS.map(v=>`<option value="${v}" ${String(c.speed||'auto')===String(v)?'selected':''}>${v==='auto'?'Auto (fit to length)':v+'×'}</option>`).join('')}</select></div>
+    ${pl0.subOf(c)?`<div class="sp pairnote">Plays at the same time as clip ${clips.indexOf(pl0.subOf(c).with)+1}, sped to finish with it</div>`:`<div class="sp">Speed <select data-sp aria-label="Speed of clip ${i+1}">${SPEEDS.map(v=>`<option value="${v}" ${String(c.speed||'auto')===String(v)?'selected':''}>${v==='auto'?'Auto (fit to length)':v+'×'}</option>`).join('')}</select></div>`}
+    ${i<clips.length-1&&!pl0.subOf(c)?`<div class="sp">Play together with clip ${i+2} <select data-pair aria-label="Collage clip ${i+1} with the next clip"><option value="">Off</option><option value="stack" ${c.pair==='stack'?'selected':''}>Stacked (top &amp; bottom)</option><option value="side" ${c.pair==='side'?'selected':''}>Side by side</option></select></div>`:''}
     <label>Start<input type="range" data-k="in" min="0" max="${c.dur}" step="0.1" value="${c.in}" aria-label="Start of clip ${i+1}"></label>
     <label>End<input type="range" data-k="out" min="0" max="${c.dur}" step="0.1" value="${c.out}" aria-label="End of clip ${i+1}"></label>
     <div class="kept" data-kept>${keptBar(c)}</div>
@@ -408,7 +418,7 @@ $('#clipList').addEventListener('input',e=>{
   else{c.out=Math.max(val,c.in+0.3);r.value=c.out}
   updateTiming();
 });
-$('#clipList').addEventListener('change',e=>{const sel=e.target.closest('[data-sp]');if(!sel)return;const c=clips.find(c=>c.id===sel.closest('.clip').dataset.id);c.speed=sel.value==='auto'?'auto':+sel.value;updateTiming()});
+$('#clipList').addEventListener('change',e=>{const pr=e.target.closest('[data-pair]');if(pr){const c=clips.find(x=>x.id===pr.closest('.clip').dataset.id);c.pair=pr.value||null;renderClips();updateTiming();drawIdle();return}const sel=e.target.closest('[data-sp]');if(!sel)return;const c=clips.find(c=>c.id===sel.closest('.clip').dataset.id);c.speed=sel.value==='auto'?'auto':+sel.value;updateTiming()});
 function loadAudio(f,kind){
   const el=document.createElement('audio');el.preload='auto';el.src=URL.createObjectURL(f);pool.append(el);
   const o={name:f.name,el,dur:0};
@@ -433,26 +443,32 @@ document.addEventListener('change',e=>{if(e.target.id==='voDelay'){E.voDelay=Mat
 
 /* ---------- timing ---------- */
 function plan(){
-  const P=S.prefs,ok=clips.filter(c=>c.ok&&keptLen(c)>=0.1),isAuto=c=>c.speed==null||c.speed==='auto',auto=ok.filter(isAuto);
-  const total=ok.reduce((a,c)=>a+keptLen(c),0),autoTotal=auto.reduce((a,c)=>a+keptLen(c),0),fixedLen=ok.filter(c=>!isAuto(c)).reduce((a,c)=>a+keptLen(c)/c.speed,0);
+  const P=S.prefs,ok=clips.filter(c=>c.ok&&keptLen(c)>=0.1),isAuto=c=>c.speed==null||c.speed==='auto';
+  const slots=[];for(let i=0;i<ok.length;i++){const c=ok[i];if(c.pair&&ok[i+1]){slots.push({main:c,sub:ok[i+1],lay:c.pair});i++}else slots.push({main:c})}
+  const mains=slots.map(x=>x.main),auto=mains.filter(isAuto);
+  const total=ok.reduce((a,c)=>a+keptLen(c),0),autoTotal=auto.reduce((a,c)=>a+keptLen(c),0),fixedLen=mains.filter(c=>!isAuto(c)).reduce((a,c)=>a+keptLen(c)/c.speed,0);
   const hold=Math.max(0,Math.min(10,+P.holdSecs||0)),room=P.target-hold-fixedLen;let sp=1,capped=false,over=false;
   if(autoTotal){if(room<=0.3){over=true;sp=16}else sp=autoTotal/room;if(P.noSlow&&sp<1)sp=1;sp=Math.max(0.25,sp)}
-  const spd=c=>isAuto(c)?sp:c.speed;
-  const foot=ok.reduce((a,c)=>a+keptLen(c)/spd(c),0);return {ok,total,speed:sp,len:foot+(ok.length?hold:0),foot,hold,capped:capped||over,over,spd,autoN:auto.length,fixedLen};
+  const mainSp=c=>isAuto(c)?sp:c.speed,slotLen=x=>keptLen(x.main)/mainSp(x.main);
+  const sub=new Map(),rect=new Map();
+  for(const x of slots){if(x.sub){const r=rectsFor(x.lay);rect.set(x.main,r[0]);rect.set(x.sub,r[1]);sub.set(x.sub,{sp:Math.max(P.noSlow?1:0.25,keptLen(x.sub)/slotLen(x)),with:x.main})}}
+  const spd=c=>sub.has(c)?sub.get(c).sp:mainSp(c);
+  const foot=slots.reduce((a,x)=>a+slotLen(x),0);
+  return {ok,slots,total,speed:sp,len:foot+(ok.length?hold:0),foot,hold,capped:capped||over,over,spd,slotLen,subOf:c=>sub.get(c),rectOf:c=>rect.get(c)||{x:0,y:0,w:cv.width,h:cv.height},autoN:auto.length,fixedLen};
 }
 function updateTiming(){
   const pl=plan(),P=S.prefs;
   $('#clock').textContent=fmtT(0)+' / '+fmtT(pl.total?pl.len:P.target);
   if(!pl.total){$('#speedBig').textContent='—';$('#speedTxt').textContent='Add clips to see the speed.';$('#tl').innerHTML='';renderAudio();return}
-  $('#speedBig').innerHTML=pl.autoN?fx(pl.speed)+' <small>'+(pl.autoN<pl.ok.length?'auto speed for the rest':'speed-up')+'</small>':'Your speeds <small>no auto clips</small>';
+  $('#speedBig').innerHTML=pl.autoN?fx(pl.speed)+' <small>'+(pl.autoN<pl.slots.length?'auto speed for the rest':'speed-up')+'</small>':'Your speeds <small>no auto clips</small>';
   $('#speedTxt').innerHTML=pl.over?`<span class="warn">Clips with a set speed${pl.hold?' plus the '+fmtT(pl.hold)+' hold':''} already fill ${fmtT(pl.fixedLen+pl.hold)} of your ${fmtT(P.target)}. Speed them up, switch some to Auto, or pick a longer length.</span>`:
     `${fmtT(pl.total)} of footage → final video <b>${fmtT(pl.len)}</b>`+(pl.hold?` (${fmtT(pl.foot)} of clips + ${fmtT(pl.hold)} hold on the last frame).`:'.')+(pl.autoN?'':' Set any clip to Auto to fit '+fmtT(P.target)+' exactly.')+(pl.ok.some(c=>pl.spd(c)>LAPSE)?' Clips above '+LAPSE+'× become a smooth timelapse; the app samples their frames first, which takes a little while before playback starts.':pl.speed>4&&pl.autoN?' Above 4× motion looks frantic; trimming the dull parts keeps it watchable.':'');
   const voLen=vo&&vo.dur?vo.dur+E.voDelay:0;
-  $('#tl').innerHTML=`<div class="strip">${pl.ok.map((c,i)=>`<span title="Clip ${i+1} at ${fx(pl.spd(c))}" style="width:${keptLen(c)/pl.spd(c)/pl.len*100}%;background:${COLORS[i%COLORS.length]}">${i+1} · ${fx(pl.spd(c))}</span>`).join('')}${pl.hold?`<span title="Hold on last frame" style="width:${pl.hold/pl.len*100}%;background:repeating-linear-gradient(135deg,#8a8a84 0 6px,#a3a39c 6px 12px)">Hold</span>`:''}</div>
+  $('#tl').innerHTML=`<div class="strip">${pl.slots.map((x,i)=>`<span title="${x.sub?'Collage':'Clip'} at ${fx(pl.spd(x.main))}" style="width:${pl.slotLen(x)/pl.len*100}%;background:${x.sub?'repeating-linear-gradient(90deg,'+COLORS[i%COLORS.length]+' 0 50%,'+COLORS[(i+1)%COLORS.length]+' 50% 100%)':COLORS[i%COLORS.length]}">${clips.indexOf(x.main)+1}${x.sub?'+'+(clips.indexOf(x.sub)+1):''} · ${fx(pl.spd(x.main))}</span>`).join('')}${pl.hold?`<span title="Hold on last frame" style="width:${pl.hold/pl.len*100}%;background:repeating-linear-gradient(135deg,#8a8a84 0 6px,#a3a39c 6px 12px)">Hold</span>`:''}</div>
    <div class="vbar" title="Voiceover"><i style="margin-left:${vo?Math.min(100,E.voDelay/pl.len*100):0}%;width:${vo?Math.min(100,(vo.dur)/pl.len*100):0}%"></i></div>
    <div class="tlcap"><span>Video ${fmtT(pl.len)}</span><span>${vo?(voLen>pl.len+0.3?'<span class="warn">Voice runs '+fmtT(voLen)+' — it gets cut off</span>':'Voice '+fmtT(voLen)):'No voiceover yet'}</span></div>`;
   renderAudio();scriptMeter();
-  document.querySelectorAll('#clipList .clip').forEach(li=>{const c=clips.find(x=>x.id===li.dataset.id),m=li.querySelector('[data-meta]');if(c&&m)m.textContent=fmtT(keptLen(c))+' of '+fmtT(c.dur)+((c.cuts||[]).length?' after cuts':'')+(pl.ok.includes(c)?' → plays in '+fmtT(keptLen(c)/pl.spd(c))+' at '+fx(pl.spd(c)):'')+(pl.spd(c)>LAPSE?' (timelapse)':'')});
+  document.querySelectorAll('#clipList .clip').forEach(li=>{const c=clips.find(x=>x.id===li.dataset.id),m=li.querySelector('[data-meta]');if(c&&m)m.textContent=fmtT(keptLen(c))+' of '+fmtT(c.dur)+((c.cuts||[]).length?' after cuts':'')+(pl.subOf(c)?' → plays alongside clip '+(clips.indexOf(pl.subOf(c).with)+1)+' at '+fx(pl.spd(c)):pl.ok.includes(c)?' → plays in '+fmtT(keptLen(c)/pl.spd(c))+' at '+fx(pl.spd(c)):'')+(pl.spd(c)>LAPSE?' (timelapse)':'')});
 }
 function scriptMeter(){const w=(E.script.match(/\S+/g)||[]).length,pl=plan(),L=pl.total?pl.len:S.prefs.target,sec=w/2.5;
   $('#scriptMeter').innerHTML=w?`<span><b>${w}</b> words ≈ <b>${fmtT(sec)}</b> spoken at a relaxed pace</span><span>${sec>L?'<span class="warn">About '+Math.ceil((sec-L)*2.5)+' words too long for '+fmtT(L)+'</span>':'Fits in '+fmtT(L)}</span>`:'<span>About 2.5 words a second: a 30-second reel holds roughly 70 words.</span>'}
@@ -489,7 +505,7 @@ async function run(mode){
     $('#progI').style.width='0%';if(mode!=='export')$('#prog').hidden=true;$('#expStatus').textContent='';
     if(!ok){running=null;setRunUI(false);setTimeout(drawIdle,60);updateTiming();return}
   }
-  drawFrame(list[0],0);
+  drawSlotStill(pl.slots[0],0);
   if(tele){
     $('#prompterText').textContent=E.script||'Add a script in step 3 to see it scroll here.';$('#prompterText').style.transform='translateY(0)';
     const cd=$('#count');cd.hidden=false;for(const n of [3,2,1]){if(R.stop)break;cd.textContent=n;await new Promise(r=>setTimeout(r,1000))}cd.hidden=true;
@@ -524,22 +540,31 @@ async function run(mode){
       if(tele){const travel=Math.max(0,ph.scrollHeight-boxH());ph.style.transform='translateY('+(-travel*Math.min(1,t/pl.len))+'px)'}
       if(mus&&ac&&!tele)gains.mus.gain.value=P.musVol*Math.max(0,Math.min(1,(pl.len-t)/1.5));
   };
-  for(let i=0;i<list.length&&!R.stop;i++){
-    const c=list[i],v=c.v,cs=pl.spd(c);
-    if(cs>LAPSE){await playLapse(c,R,offset,onT);offset+=c.cache.frames.length/LFPS;continue}
-    v.playbackRate=cs;if('preservesPitch' in v)v.preservesPitch=true;
-    const sg=segsOf(c);let done=0;
-    for(let j=0;j<sg.length&&!R.stop;j++){
-      const [sa,sb]=sg[j];
-      if(j>0)await holdStill(()=>seek(v,sa));
-      try{await v.play()}catch(e){v.muted=true;try{await v.play()}catch(e2){}}
-      await new Promise(res=>{const tick=()=>{
-        if(R.stop)return res();const ct=v.currentTime,t=offset+(done+Math.max(0,ct-sa))/cs;drawFrame(c,t);onT(t);
-        if(ct>=sb-0.03||v.ended)return res();requestAnimationFrame(tick)};requestAnimationFrame(tick)});
-      v.pause();done+=sb-sa;
+  const nextFrame=()=>new Promise(r=>requestAnimationFrame(r));
+  const playV=async v=>{try{await v.play()}catch(e){v.muted=true;try{await v.play()}catch(e2){}}};
+  async function playSlot(sl,offset){
+    const ms=[sl.main,sl.sub].filter(Boolean).map(c=>{const sp=pl.spd(c),lapse=sp>LAPSE;return {c,R:pl.rectOf(c),sp,lapse,sg:segsOf(c),j:0,done:false,acc:0,fr:lapse?c.cache.frames:null,ready:new Map(),asked:new Set(),shown:-1,last:null}});
+    const want=(m,i)=>{if(i<m.fr.length&&!m.asked.has(i)){m.asked.add(i);createImageBitmap(m.fr[i]).then(b=>m.ready.set(i,b)).catch(()=>{})}};
+    for(const m of ms){if(m.lapse){for(let i=0;i<10;i++)want(m,i);const w0=performance.now();while(!m.ready.has(0)&&performance.now()-w0<3000)await new Promise(r=>setTimeout(r,10))}else{m.c.v.playbackRate=m.sp;if('preservesPitch' in m.c.v)m.c.v.preservesPitch=true}}
+    await Promise.all(ms.filter(m=>!m.lapse).map(m=>playV(m.c.v)));
+    const main=ms[0],len=pl.slotLen(sl);let el=0,last=performance.now();
+    while(!R.stop){
+      await nextFrame();const now=performance.now();el+=(now-last)/1000;last=now;let seekM=null;
+      for(const m of ms){
+        if(m.lapse){const n=m.fr.length,i=Math.min(n-1,Math.floor(el*LFPS));for(let k=i;k<i+12;k++)want(m,k);for(let q=i;q>m.shown;q--)if(m.ready.has(q)){for(const [k,b] of m.ready)if(k<q){b.close&&b.close();m.ready.delete(k)}m.shown=q;m.last=m.ready.get(q);break}if(el>=n/LFPS)m.done=true}
+        else if(!m.done){const v=m.c.v,[sa,sb]=m.sg[m.j];if(v.currentTime>=sb-0.03||v.ended){v.pause();m.acc+=sb-sa;if(m.j<m.sg.length-1){m.j++;if(!seekM)seekM=m}else m.done=true}}
+      }
+      for(const m of ms){if(m.lapse){if(m.last)g.drawImage(m.last,m.R.x,m.R.y,m.R.w,m.R.h)}else drawBase(m.c.v,m.c.v.videoWidth,m.c.v.videoHeight,m.c.rot||0,m.R)}
+      if(sl.sub)drawDivider(sl.lay);
+      const t=offset+Math.min(len,main.lapse?el:(main.acc+(main.done?0:Math.max(0,main.c.v.currentTime-main.sg[main.j][0])))/main.sp);
+      drawOverlay(t);onT(t);
+      if(main.done)break;
+      if(seekM){const others=ms.filter(m=>m!==seekM&&!m.lapse&&!m.done);others.forEach(m=>m.c.v.pause());
+        await holdStill(()=>seek(seekM.c.v,seekM.sg[seekM.j][0]));await Promise.all([seekM,...others].map(m=>playV(m.c.v)));last=performance.now()}
     }
-    v.muted=false;offset+=keptLen(c)/cs;
+    for(const m of ms){if(!m.lapse){m.c.v.pause();m.c.v.muted=false}for(const b of m.ready.values())b.close&&b.close()}
   }
+  for(const sl of pl.slots){if(R.stop)break;await playSlot(sl,offset);offset+=pl.slotLen(sl)}
   if(!R.stop&&pl.hold>0){
     const snap=document.createElement('canvas');snap.width=cv.width;snap.height=cv.height;snap.getContext('2d').drawImage(cv,0,0);
     const t0=performance.now();
@@ -556,34 +581,21 @@ async function run(mode){
     if(!R.stop&&chunks.length)await finishExport(new Blob(chunks,{type:mime.split(';')[0]}),mime,pl.len);else $('#expStatus').textContent='Export cancelled.'}
   running=null;setRunUI(false);list.forEach(c=>seek(c.v,segsOf(c)[0][0]));setTimeout(drawIdle,60);$('#clock').textContent=fmtT(0)+' / '+fmtT(pl.len);
 }
-const cacheKey=(c,sp)=>[JSON.stringify(segsOf(c)),sp.toFixed(4),c.rot||0,S.prefs.fmt,S.prefs.fit].join('|');
+const cacheKey=(c,sp,R)=>[JSON.stringify(segsOf(c)),JSON.stringify(R),sp.toFixed(4),c.rot||0,S.prefs.fmt,S.prefs.fit].join('|');
 async function grab(v,t){await seek(v,t);if(v.requestVideoFrameCallback&&!/Chrome/.test(navigator.userAgent))await new Promise(r=>{const to=setTimeout(r,60);v.requestVideoFrameCallback(()=>{clearTimeout(to);r()})})}
 async function prepareLapse(list,pl,R,prog){
-  const need=list.filter(c=>pl.spd(c)>LAPSE&&!(c.cache&&c.cache.key===cacheKey(c,pl.spd(c))));if(!need.length)return true;
+  const need=list.filter(c=>pl.spd(c)>LAPSE&&!(c.cache&&c.cache.key===cacheKey(c,pl.spd(c),pl.rectOf(c))));if(!need.length)return true;
   const total=need.reduce((a,c)=>a+Math.max(1,Math.round(keptLen(c)/pl.spd(c)*LFPS)),0);let done=0;
   for(const c of need){
-    const sp=pl.spd(c),key=cacheKey(c,sp),n=Math.max(1,Math.round(keptLen(c)/sp*LFPS)),step=keptLen(c)/n,frames=[];c.cache=null;c.v.pause();
+    const sp=pl.spd(c),Rr=pl.rectOf(c),key=cacheKey(c,sp,Rr),oc=document.createElement('canvas'),ox=oc.getContext('2d'),n=Math.max(1,Math.round(keptLen(c)/sp*LFPS)),step=keptLen(c)/n,frames=[];oc.width=Rr.w;oc.height=Rr.h;c.cache=null;c.v.pause();
     for(let k=0;k<n;k++){
       if(R.stop)return false;
-      await grab(c.v,Math.max(0,srcAt(c,k*step)-(k===n-1?0.02:0)));drawBase(c.v,c.v.videoWidth,c.v.videoHeight,c.rot||0);
-      const b=await new Promise(r=>cv.toBlob(r,'image/jpeg',0.8));if(b)frames.push(b);done++;prog(done/total);
+      await grab(c.v,Math.max(0,srcAt(c,k*step)-(k===n-1?0.02:0)));drawBase(c.v,c.v.videoWidth,c.v.videoHeight,c.rot||0,Rr);ox.drawImage(cv,Rr.x,Rr.y,Rr.w,Rr.h,0,0,Rr.w,Rr.h);
+      const b=await new Promise(r=>oc.toBlob(r,'image/jpeg',0.8));if(b)frames.push(b);done++;prog(done/total);
     }
     c.cache={key,frames};
   }
   return true;
-}
-async function playLapse(c,R,offset,onT){
-  const fr=c.cache.frames,n=fr.length,dur=n/LFPS,ready=new Map(),asked=new Set();let shown=-1,last=null;
-  const want=i=>{if(i<n&&!asked.has(i)){asked.add(i);createImageBitmap(fr[i]).then(b=>ready.set(i,b)).catch(()=>{})}};
-  for(let i=0;i<10;i++)want(i);
-  const w0=performance.now();while(!ready.has(0)&&performance.now()-w0<3000)await new Promise(r=>setTimeout(r,10));
-  const t0=performance.now();
-  await new Promise(res=>{const tick=()=>{
-    if(R.stop)return res();const el=(performance.now()-t0)/1000;if(el>=dur)return res();
-    const i=Math.min(n-1,Math.floor(el*LFPS));for(let k=i;k<i+12;k++)want(k);
-    for(let j=i;j>shown;j--)if(ready.has(j)){for(const [k,b] of ready)if(k<j){b.close&&b.close();ready.delete(k)}shown=j;last=ready.get(j);break}
-    const W=cv.width,H=cv.height;if(last)g.drawImage(last,0,0,W,H);drawOverlay(offset+el);onT(offset+el);requestAnimationFrame(tick)};requestAnimationFrame(tick)});
-  for(const b of ready.values())b.close&&b.close();
 }
 let micStream=null,takes=0,lvlRaf=0;
 function stopMic(){cancelAnimationFrame(lvlRaf);if(micStream){micStream.getTracks().forEach(t=>t.stop());micStream=null}$('#recPill').hidden=true}
