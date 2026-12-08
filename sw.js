@@ -1,5 +1,5 @@
 // Thirty service worker: offline app shell + "Share to Thirty" from the gallery.
-const SHELL = 'thirty-shell-v7';
+const SHELL = 'thirty-shell-v8';
 const FONTS = 'thirty-fonts-v1';
 const SHARE = 'thirty-share';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png', './icons/apple-touch-icon.png', './mp4box.all.min.js'];
