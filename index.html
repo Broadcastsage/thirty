@@ -878,6 +878,7 @@ async function kfIndex(c){
   }catch(e){c._kf=null;window.__kfErr=String(e)}
   return c._kf;
 }
+function toCoded(zm,r){if(!zm||!r)return zm;const x=zm.x,y=zm.y,m=r===90?[y,1-x]:r===180?[1-x,1-y]:r===270?[1-y,x]:[x,y];return Object.assign({},zm,{x:m[0],y:m[1]})}
 function nearestSync(kf,t){let lo=0,hi=kf.sync.length-1;while(lo<hi){const mid=(lo+hi)>>1;if(kf.sync[mid].t<t)lo=mid+1;else hi=mid}if(lo>0&&Math.abs(kf.sync[lo-1].t-t)<Math.abs(kf.sync[lo].t-t))lo--;return lo}
 async function kfFrames(c,kf,idxs,draw,R){
   // decode only keyframes; each one stands alone, so no seeking or decoding in between
@@ -911,7 +912,7 @@ async function prepareLapse(list,pl,R,prog){
         const pick=times.map(t=>nearestSync(kf,t)),uniq=[...new Set(pick)],blobs=new Map(),kkey=i=>{const t=kf.sync[i].t,z=zoomAt(c,t,sp),a=angleAt(c,t,sp);return 'k'+i+(z?'|z'+z.z.toFixed(3)+','+z.x+','+z.y:'')+(a?'|a'+a.p+a.s.toFixed(3):'')};
         const todo=[];for(const i of uniq){const b=c.fstore.get(kkey(i));if(b)blobs.set(i,b);else todo.push(i)}
         let got=uniq.length-todo.length;prog((done+got*n/uniq.length)/total);
-        await kfFrames(c,kf,todo,(i,fr)=>{const t=kf.sync[i].t,w=fr.displayWidth,h=fr.displayHeight;drawBase(fr,w,h,((c.rot||0)+kf.rot)%360,Rr,zoomAt(c,t,sp),angleAt(c,t,sp));ox.drawImage(cv,Rr.x,Rr.y,Rr.w,Rr.h,0,0,Rr.w,Rr.h);
+        await kfFrames(c,kf,todo,(i,fr)=>{const t=kf.sync[i].t,w=fr.displayWidth,h=fr.displayHeight;drawBase(fr,w,h,((c.rot||0)+kf.rot)%360,Rr,toCoded(zoomAt(c,t,sp),kf.rot),angleAt(c,t,sp));ox.drawImage(cv,Rr.x,Rr.y,Rr.w,Rr.h,0,0,Rr.w,Rr.h);
           return new Promise(r=>oc.toBlob(b=>{if(b){blobs.set(i,b);c.fstore.set(kkey(i),b)}got++;prog((done+got*n/uniq.length)/total);r()},'image/jpeg',0.8))},R);
         if(R.stop)return false;
         for(let k=0;k<n;k++)out[k]=blobs.get(pick[k]);
