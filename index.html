@@ -79,6 +79,9 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .kept i{position:absolute;top:0;bottom:0;background:var(--acc)}
 .cut{border-left:3px solid var(--acc);padding:4px 0 4px 10px;margin-top:8px}
 .clip .cut label{grid-template-columns:76px minmax(0,1fr)}
+.cut.fz{border-left-color:var(--teal)}
+.fzrow{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--mute);margin-top:4px}
+.clip .fzrow input{width:76px;padding:6px 8px;font-size:16px}
 .cuth{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px;flex-wrap:wrap}
 .cuth b{font-variant-numeric:tabular-nums}
 .clip input[type=range]{width:100%;accent-color:var(--acc);height:28px}
@@ -296,6 +299,10 @@ const SPEEDS=['auto',0.5,1,1.5,2,3,4,6,8,16,32,64,128];
 const LAPSE=8,LFPS=24;
 function segsOf(c){let parts=[[c.in,c.out]];for(const k of (c.cuts||[])){const a=Math.max(c.in,Math.min(k.a,k.b)),b=Math.min(c.out,Math.max(k.a,k.b));if(b-a<0.05)continue;parts=parts.flatMap(([x,y])=>b<=x||a>=y?[[x,y]]:[[x,a],[b,y]].filter(([p,q])=>q-p>=0.1))}return parts}
 const keptLen=c=>segsOf(c).reduce((t,[x,y])=>t+y-x,0);
+function freezesOf(c){const sg=segsOf(c),inK=t=>sg.some(([x,y])=>t>=x-0.001&&t<=y+0.001);
+  return [...(c.freezes||[]).map(f=>({at:+f.at,secs:+f.secs})),...(c.cuts||[]).filter(k=>+k.hold>0).map(k=>({at:Math.max(c.in,Math.min(k.a,k.b)),secs:+k.hold}))].filter(f=>f.secs>0&&inK(f.at)).sort((a,b)=>a.at-b.at)}
+const fzSecs=c=>freezesOf(c).reduce((t,f)=>t+f.secs,0);
+function keptPos(c,t){let k=0;for(const [x,y] of segsOf(c)){if(t<=y+0.001)return k+Math.max(0,Math.min(t,y)-x);k+=y-x}return k}
 function srcAt(c,k){for(const [x,y] of segsOf(c)){if(k<=y-x)return x+k;k-=y-x}const z=segsOf(c).pop();return z?z[1]:c.out}
 const fx=x=>(+(+x).toFixed(2))+'×';
 const COLORS=['#ff4b2b','#0d7a71','#3a3a36','#c2410c','#0f766e','#57534e'];
@@ -391,13 +398,21 @@ function renderClips(){
     <div class="kept" data-kept>${keptBar(c)}</div>
     ${(c.cuts||[]).map((k,j)=>`<div class="cut"><div class="cuth"><span>Cut ${j+1}: skip <b data-cl="${j}">${fmtT(Math.min(k.a,k.b))} → ${fmtT(Math.max(k.a,k.b))}</b></span><button class="btn ghost sm" data-delcut="${j}">Remove</button></div>
       <label>Skip from<input type="range" data-cut="${j}" data-ck="a" min="0" max="${c.dur}" step="0.1" value="${k.a}" aria-label="Clip ${i+1} cut ${j+1} start"></label>
-      <label>Jump to<input type="range" data-cut="${j}" data-ck="b" min="0" max="${c.dur}" step="0.1" value="${k.b}" aria-label="Clip ${i+1} cut ${j+1} end"></label></div>`).join('')}
-    <button class="btn ghost sm" data-addcut style="margin-top:6px">Cut out a part</button>`:'<div class="meta">Loading…</div>'}</div>
+      <label>Jump to<input type="range" data-cut="${j}" data-ck="b" min="0" max="${c.dur}" step="0.1" value="${k.b}" aria-label="Clip ${i+1} cut ${j+1} end"></label>
+      <div class="fzrow">Freeze before jumping <input type="number" data-cuthold="${j}" min="0" max="20" step="0.5" value="${k.hold||0}" inputmode="decimal" aria-label="Clip ${i+1} cut ${j+1} freeze seconds"> s</div></div>`).join('')}
+    ${(c.freezes||[]).map((f,j)=>`<div class="cut fz"><div class="cuth"><span>Freeze ${j+1}: hold the frame at <b data-fl="${j}">${fmtT(f.at)}</b></span><button class="btn ghost sm" data-delfz="${j}">Remove</button></div>
+      <label>Freeze at<input type="range" data-fz="${j}" min="0" max="${c.dur}" step="0.1" value="${f.at}" aria-label="Clip ${i+1} freeze ${j+1} position"></label>
+      <div class="fzrow">Hold for <input type="number" data-fzs="${j}" min="0.5" max="20" step="0.5" value="${f.secs}" inputmode="decimal" aria-label="Clip ${i+1} freeze ${j+1} seconds"> s</div></div>`).join('')}
+    <div class="row" style="margin:6px 0 0;gap:8px"><button class="btn ghost sm" data-addcut>Cut out a part</button><button class="btn ghost sm" data-addfz>Freeze a frame</button></div>`:'<div class="meta">Loading…</div>'}</div>
     <div class="acts"><button class="ic" data-act="rot" aria-label="Rotate clip" title="Rotate 90°"><svg viewBox="0 0 16 16"><path d="M13 8a5 5 0 1 1-1.5-3.6M13 2v3h-3" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></button><button class="ic" data-act="up" aria-label="Move up">${ICON.up}</button><button class="ic" data-act="down" aria-label="Move down">${ICON.down}</button><button class="ic" data-act="del" aria-label="Remove">${ICON.del}</button></div></li>`).join('');
   $('#empty').hidden=!!clips.length;
 }
 $('#clipIn').addEventListener('change',e=>{for(const f of e.target.files)addClip(f);e.target.value='';renderClips()});
 $('#clipList').addEventListener('click',e=>{
+  const fb=e.target.closest('[data-addfz],[data-delfz]');
+  if(fb){if(running)return;const c=clips.find(x=>x.id===fb.closest('.clip').dataset.id);c.freezes=c.freezes||[];
+    if(fb.dataset.delfz!=null)c.freezes.splice(+fb.dataset.delfz,1);else{const sg=segsOf(c),[x,y]=sg[sg.length-1]||[c.in,c.out];c.freezes.push({at:+((x+y)/2).toFixed(1),secs:2})}
+    renderClips();updateTiming();return}
   const ac=e.target.closest('[data-addcut],[data-delcut]');
   if(ac){if(running)return;const c=clips.find(x=>x.id===ac.closest('.clip').dataset.id);c.cuts=c.cuts||[];
     if(ac.dataset.delcut!=null)c.cuts.splice(+ac.dataset.delcut,1);else{const L=c.out-c.in;c.cuts.push({a:+(c.in+L*0.4).toFixed(1),b:+(c.out-L*0.1).toFixed(1)})}
@@ -409,6 +424,9 @@ $('#clipList').addEventListener('click',e=>{
   renderClips();updateTiming();drawIdle();
 });
 $('#clipList').addEventListener('input',e=>{
+  const fzr=e.target.closest('[data-fz]');
+  if(fzr){const li=fzr.closest('.clip'),c=clips.find(x=>x.id===li.dataset.id),f=c.freezes[+fzr.dataset.fz];f.at=Math.min(c.dur,Math.max(0,+fzr.value));
+    li.querySelector(`[data-fl="${fzr.dataset.fz}"]`).textContent=fmtT(f.at);if(!running)seek(c.v,f.at).then(()=>{if(!running)drawFrame(c,99)});updateTiming();return}
   const ck=e.target.closest('[data-ck]');
   if(ck){const li=ck.closest('.clip'),c=clips.find(x=>x.id===li.dataset.id),k=c.cuts[+ck.dataset.cut];k[ck.dataset.ck]=+ck.value;
     li.querySelector(`[data-cl="${ck.dataset.cut}"]`).textContent=fmtT(Math.min(k.a,k.b))+' → '+fmtT(Math.max(k.a,k.b));li.querySelector('[data-kept]').innerHTML=keptBar(c);
@@ -418,7 +436,11 @@ $('#clipList').addEventListener('input',e=>{
   else{c.out=Math.max(val,c.in+0.3);r.value=c.out}
   updateTiming();
 });
-$('#clipList').addEventListener('change',e=>{const pr=e.target.closest('[data-pair]');if(pr){const c=clips.find(x=>x.id===pr.closest('.clip').dataset.id);c.pair=pr.value||null;renderClips();updateTiming();drawIdle();return}const sel=e.target.closest('[data-sp]');if(!sel)return;const c=clips.find(c=>c.id===sel.closest('.clip').dataset.id);c.speed=sel.value==='auto'?'auto':+sel.value;updateTiming()});
+$('#clipList').addEventListener('change',e=>{
+  const nh=e.target.closest('[data-cuthold],[data-fzs]');
+  if(nh){const c=clips.find(x=>x.id===nh.closest('.clip').dataset.id),isCut=nh.dataset.cuthold!=null,lo=isCut?0:0.5,v=Math.min(20,Math.max(lo,Math.round((+nh.value||0)*2)/2));nh.value=v;
+    if(isCut)c.cuts[+nh.dataset.cuthold].hold=v;else c.freezes[+nh.dataset.fzs].secs=v;updateTiming();return}
+  const pr=e.target.closest('[data-pair]');if(pr){const c=clips.find(x=>x.id===pr.closest('.clip').dataset.id);c.pair=pr.value||null;renderClips();updateTiming();drawIdle();return}const sel=e.target.closest('[data-sp]');if(!sel)return;const c=clips.find(c=>c.id===sel.closest('.clip').dataset.id);c.speed=sel.value==='auto'?'auto':+sel.value;updateTiming()});
 function loadAudio(f,kind){
   const el=document.createElement('audio');el.preload='auto';el.src=URL.createObjectURL(f);pool.append(el);
   const o={name:f.name,el,dur:0};
@@ -446,12 +468,12 @@ function plan(){
   const P=S.prefs,ok=clips.filter(c=>c.ok&&keptLen(c)>=0.1),isAuto=c=>c.speed==null||c.speed==='auto';
   const slots=[];for(let i=0;i<ok.length;i++){const c=ok[i];if(c.pair&&ok[i+1]){slots.push({main:c,sub:ok[i+1],lay:c.pair});i++}else slots.push({main:c})}
   const mains=slots.map(x=>x.main),auto=mains.filter(isAuto);
-  const total=ok.reduce((a,c)=>a+keptLen(c),0),autoTotal=auto.reduce((a,c)=>a+keptLen(c),0),fixedLen=mains.filter(c=>!isAuto(c)).reduce((a,c)=>a+keptLen(c)/c.speed,0);
-  const hold=Math.max(0,Math.min(10,+P.holdSecs||0)),room=P.target-hold-fixedLen;let sp=1,capped=false,over=false;
+  const total=ok.reduce((a,c)=>a+keptLen(c),0),autoTotal=auto.reduce((a,c)=>a+keptLen(c),0),fixedLen=mains.filter(c=>!isAuto(c)).reduce((a,c)=>a+keptLen(c)/c.speed+fzSecs(c),0),autoFz=auto.reduce((a,c)=>a+fzSecs(c),0);
+  const hold=Math.max(0,Math.min(10,+P.holdSecs||0)),room=P.target-hold-fixedLen-autoFz;let sp=1,capped=false,over=false;
   if(autoTotal){if(room<=0.3){over=true;sp=16}else sp=autoTotal/room;if(P.noSlow&&sp<1)sp=1;sp=Math.max(0.25,sp)}
-  const mainSp=c=>isAuto(c)?sp:c.speed,slotLen=x=>keptLen(x.main)/mainSp(x.main);
+  const mainSp=c=>isAuto(c)?sp:c.speed,slotLen=x=>keptLen(x.main)/mainSp(x.main)+fzSecs(x.main);
   const sub=new Map(),rect=new Map();
-  for(const x of slots){if(x.sub){const r=rectsFor(x.lay);rect.set(x.main,r[0]);rect.set(x.sub,r[1]);sub.set(x.sub,{sp:Math.max(P.noSlow?1:0.25,keptLen(x.sub)/slotLen(x)),with:x.main})}}
+  for(const x of slots){if(x.sub){const r=rectsFor(x.lay);rect.set(x.main,r[0]);rect.set(x.sub,r[1]);sub.set(x.sub,{sp:Math.max(P.noSlow?1:0.25,keptLen(x.sub)/Math.max(0.1,slotLen(x)-fzSecs(x.sub))),with:x.main})}}
   const spd=c=>sub.has(c)?sub.get(c).sp:mainSp(c);
   const foot=slots.reduce((a,x)=>a+slotLen(x),0);
   return {ok,slots,total,speed:sp,len:foot+(ok.length?hold:0),foot,hold,capped:capped||over,over,spd,slotLen,subOf:c=>sub.get(c),rectOf:c=>rect.get(c)||{x:0,y:0,w:cv.width,h:cv.height},autoN:auto.length,fixedLen};
@@ -468,7 +490,7 @@ function updateTiming(){
    <div class="vbar" title="Voiceover"><i style="margin-left:${vo?Math.min(100,E.voDelay/pl.len*100):0}%;width:${vo?Math.min(100,(vo.dur)/pl.len*100):0}%"></i></div>
    <div class="tlcap"><span>Video ${fmtT(pl.len)}</span><span>${vo?(voLen>pl.len+0.3?'<span class="warn">Voice runs '+fmtT(voLen)+' — it gets cut off</span>':'Voice '+fmtT(voLen)):'No voiceover yet'}</span></div>`;
   renderAudio();scriptMeter();
-  document.querySelectorAll('#clipList .clip').forEach(li=>{const c=clips.find(x=>x.id===li.dataset.id),m=li.querySelector('[data-meta]');if(c&&m)m.textContent=fmtT(keptLen(c))+' of '+fmtT(c.dur)+((c.cuts||[]).length?' after cuts':'')+(pl.subOf(c)?' → plays alongside clip '+(clips.indexOf(pl.subOf(c).with)+1)+' at '+fx(pl.spd(c)):pl.ok.includes(c)?' → plays in '+fmtT(keptLen(c)/pl.spd(c))+' at '+fx(pl.spd(c)):'')+(pl.spd(c)>LAPSE?' (timelapse)':'')});
+  document.querySelectorAll('#clipList .clip').forEach(li=>{const c=clips.find(x=>x.id===li.dataset.id),m=li.querySelector('[data-meta]');if(c&&m)m.textContent=fmtT(keptLen(c))+' of '+fmtT(c.dur)+((c.cuts||[]).length?' after cuts':'')+(pl.subOf(c)?' → plays alongside clip '+(clips.indexOf(pl.subOf(c).with)+1)+' at '+fx(pl.spd(c)):pl.ok.includes(c)?' → plays in '+fmtT(keptLen(c)/pl.spd(c)+fzSecs(c))+' at '+fx(pl.spd(c)):'')+(fzSecs(c)?' incl. '+fmtT(fzSecs(c))+' frozen':'')+(pl.spd(c)>LAPSE?' (timelapse)':'')});
 }
 function scriptMeter(){const w=(E.script.match(/\S+/g)||[]).length,pl=plan(),L=pl.total?pl.len:S.prefs.target,sec=w/2.5;
   $('#scriptMeter').innerHTML=w?`<span><b>${w}</b> words ≈ <b>${fmtT(sec)}</b> spoken at a relaxed pace</span><span>${sec>L?'<span class="warn">About '+Math.ceil((sec-L)*2.5)+' words too long for '+fmtT(L)+'</span>':'Fits in '+fmtT(L)}</span>`:'<span>About 2.5 words a second: a 30-second reel holds roughly 70 words.</span>'}
@@ -543,7 +565,7 @@ async function run(mode){
   const nextFrame=()=>new Promise(r=>requestAnimationFrame(r));
   const playV=async v=>{try{await v.play()}catch(e){v.muted=true;try{await v.play()}catch(e2){}}};
   async function playSlot(sl,offset){
-    const ms=[sl.main,sl.sub].filter(Boolean).map(c=>{const sp=pl.spd(c),lapse=sp>LAPSE;return {c,R:pl.rectOf(c),sp,lapse,sg:segsOf(c),j:0,done:false,acc:0,fr:lapse?c.cache.frames:null,ready:new Map(),asked:new Set(),shown:-1,last:null}});
+    const ms=[sl.main,sl.sub].filter(Boolean).map(c=>{const sp=pl.spd(c),lapse=sp>LAPSE;return {c,R:pl.rectOf(c),sp,lapse,sg:segsOf(c),j:0,done:false,acc:0,fz:freezesOf(c),fi:0,fzUntil:0,fzStart:0,fzLen:0,fzDone:0,fr:lapse?c.cache.frames:null,ready:new Map(),asked:new Set(),shown:-1,last:null}});
     const want=(m,i)=>{if(i<m.fr.length&&!m.asked.has(i)){m.asked.add(i);createImageBitmap(m.fr[i]).then(b=>m.ready.set(i,b)).catch(()=>{})}};
     for(const m of ms){if(m.lapse){for(let i=0;i<10;i++)want(m,i);const w0=performance.now();while(!m.ready.has(0)&&performance.now()-w0<3000)await new Promise(r=>setTimeout(r,10))}else{m.c.v.playbackRate=m.sp;if('preservesPitch' in m.c.v)m.c.v.preservesPitch=true}}
     await Promise.all(ms.filter(m=>!m.lapse).map(m=>playV(m.c.v)));
@@ -552,11 +574,14 @@ async function run(mode){
       await nextFrame();const now=performance.now();el+=(now-last)/1000;last=now;let seekM=null;
       for(const m of ms){
         if(m.lapse){const n=m.fr.length,i=Math.min(n-1,Math.floor(el*LFPS));for(let k=i;k<i+12;k++)want(m,k);for(let q=i;q>m.shown;q--)if(m.ready.has(q)){for(const [k,b] of m.ready)if(k<q){b.close&&b.close();m.ready.delete(k)}m.shown=q;m.last=m.ready.get(q);break}if(el>=n/LFPS)m.done=true}
-        else if(!m.done){const v=m.c.v,[sa,sb]=m.sg[m.j];if(v.currentTime>=sb-0.03||v.ended){v.pause();m.acc+=sb-sa;if(m.j<m.sg.length-1){m.j++;if(!seekM)seekM=m}else m.done=true}}
+        else if(!m.done){const v=m.c.v,[sa,sb]=m.sg[m.j];
+          if(m.fzUntil){if(now<m.fzUntil)continue;m.fzDone+=m.fzLen;m.fzUntil=0;if(v.currentTime<sb-0.05&&!v.ended)playV(v)}
+          const f=m.fz[m.fi];if(!m.fzUntil&&f&&f.at<=sb+0.001&&(v.currentTime>=Math.min(f.at,sb)-0.03||v.ended)){v.pause();m.fzUntil=now+f.secs*1000;m.fzStart=now;m.fzLen=f.secs;m.fi++;continue}
+          if(v.currentTime>=sb-0.03||v.ended){v.pause();m.acc+=sb-sa;if(m.j<m.sg.length-1){m.j++;if(!seekM)seekM=m}else m.done=true}}
       }
       for(const m of ms){if(m.lapse){if(m.last)g.drawImage(m.last,m.R.x,m.R.y,m.R.w,m.R.h)}else drawBase(m.c.v,m.c.v.videoWidth,m.c.v.videoHeight,m.c.rot||0,m.R)}
       if(sl.sub)drawDivider(sl.lay);
-      const t=offset+Math.min(len,main.lapse?el:(main.acc+(main.done?0:Math.max(0,main.c.v.currentTime-main.sg[main.j][0])))/main.sp);
+      const t=offset+Math.min(len,main.lapse?el:(main.acc+(main.done||main.fzUntil?0:Math.max(0,main.c.v.currentTime-main.sg[main.j][0])))/main.sp+main.fzDone+(main.fzUntil?(now-main.fzStart)/1000:0));
       drawOverlay(t);onT(t);
       if(main.done)break;
       if(seekM){const others=ms.filter(m=>m!==seekM&&!m.lapse&&!m.done);others.forEach(m=>m.c.v.pause());
@@ -581,17 +606,17 @@ async function run(mode){
     if(!R.stop&&chunks.length)await finishExport(new Blob(chunks,{type:mime.split(';')[0]}),mime,pl.len);else $('#expStatus').textContent='Export cancelled.'}
   running=null;setRunUI(false);list.forEach(c=>seek(c.v,segsOf(c)[0][0]));setTimeout(drawIdle,60);$('#clock').textContent=fmtT(0)+' / '+fmtT(pl.len);
 }
-const cacheKey=(c,sp,R)=>[JSON.stringify(segsOf(c)),JSON.stringify(R),sp.toFixed(4),c.rot||0,S.prefs.fmt,S.prefs.fit].join('|');
+const cacheKey=(c,sp,R)=>[JSON.stringify(segsOf(c)),JSON.stringify(freezesOf(c)),JSON.stringify(R),sp.toFixed(4),c.rot||0,S.prefs.fmt,S.prefs.fit].join('|');
 async function grab(v,t){await seek(v,t);if(v.requestVideoFrameCallback&&!/Chrome/.test(navigator.userAgent))await new Promise(r=>{const to=setTimeout(r,60);v.requestVideoFrameCallback(()=>{clearTimeout(to);r()})})}
 async function prepareLapse(list,pl,R,prog){
   const need=list.filter(c=>pl.spd(c)>LAPSE&&!(c.cache&&c.cache.key===cacheKey(c,pl.spd(c),pl.rectOf(c))));if(!need.length)return true;
   const total=need.reduce((a,c)=>a+Math.max(1,Math.round(keptLen(c)/pl.spd(c)*LFPS)),0);let done=0;
   for(const c of need){
-    const sp=pl.spd(c),Rr=pl.rectOf(c),key=cacheKey(c,sp,Rr),oc=document.createElement('canvas'),ox=oc.getContext('2d'),n=Math.max(1,Math.round(keptLen(c)/sp*LFPS)),step=keptLen(c)/n,frames=[];oc.width=Rr.w;oc.height=Rr.h;c.cache=null;c.v.pause();
+    const sp=pl.spd(c),Rr=pl.rectOf(c),key=cacheKey(c,sp,Rr),oc=document.createElement('canvas'),ox=oc.getContext('2d'),n=Math.max(1,Math.round(keptLen(c)/sp*LFPS)),step=keptLen(c)/n,frames=[];oc.width=Rr.w;oc.height=Rr.h;c.cache=null;c.v.pause();const fzs=freezesOf(c).map(f=>({x:keptPos(c,f.at),n:Math.round(f.secs*LFPS)}));let fi=0;
     for(let k=0;k<n;k++){
       if(R.stop)return false;
       await grab(c.v,Math.max(0,srcAt(c,k*step)-(k===n-1?0.02:0)));drawBase(c.v,c.v.videoWidth,c.v.videoHeight,c.rot||0,Rr);ox.drawImage(cv,Rr.x,Rr.y,Rr.w,Rr.h,0,0,Rr.w,Rr.h);
-      const b=await new Promise(r=>oc.toBlob(r,'image/jpeg',0.8));if(b)frames.push(b);done++;prog(done/total);
+      const b=await new Promise(r=>oc.toBlob(r,'image/jpeg',0.8));if(b){frames.push(b);while(fi<fzs.length&&(fzs[fi].x<(k+1)*step||k===n-1)){for(let d=0;d<fzs[fi].n;d++)frames.push(b);fi++}}done++;prog(done/total);
     }
     c.cache={key,frames};
   }
