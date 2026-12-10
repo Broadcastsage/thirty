@@ -465,7 +465,7 @@ function renderClips(){
     <div><div class="nm">${i+1}. ${esc(c.name)}</div>
     ${c.err?'<div class="warn">This browser can\'t play this file. iPhone HEVC videos may need Safari, or export them as "Most Compatible".</div>':c.ok?`<div class="meta" data-meta></div>
     ${pl0.subOf(c)?`<div class="sp pairnote">Plays at the same time as clip ${clips.indexOf(pl0.subOf(c).with)+1}, sped to finish with it</div>`:`<div class="sp">Speed <select data-sp aria-label="Speed of clip ${i+1}">${SPEEDS.map(v=>`<option value="${v}" ${String(c.speed||'auto')===String(v)?'selected':''}>${v==='auto'?'Auto (fit to length)':v+'×'}</option>`).join('')}</select></div>`}
-    ${i<clips.length-1&&!pl0.subOf(c)?`<div class="sp">Play together with clip ${i+2} <select data-pair aria-label="Collage clip ${i+1} with the next clip"><option value="">Off</option><option value="stack" ${c.pair==='stack'?'selected':''}>Stacked (top &amp; bottom)</option><option value="side" ${c.pair==='side'?'selected':''}>Side by side</option></select></div>`:''}
+    ${i<clips.length-1&&!pl0.subOf(c)?`<div class="sp">Play together with clip ${i+2} <select data-pair aria-label="Collage clip ${i+1} with the next clip"><option value="">Off</option><option value="stack" ${c.pair==='stack'?'selected':''}>Stacked (top &amp; bottom)</option><option value="side" ${c.pair==='side'?'selected':''}>Side by side</option></select></div>${c.pair?(()=>{const A=c.pair==='side'?['Left','right']:['Top','bottom'],B=c.pair==='side'?['Right','left']:['Bottom','top'],o=c.order||'together';return `<div class="sp">Play order <select data-order aria-label="Which half plays when"><option value="together" ${o==='together'?'selected':''}>Both at once</option><option value="first" ${o==='first'?'selected':''}>${A[0]} first, then ${A[1]}</option><option value="second" ${o==='second'?'selected':''}>${B[0]} first, then ${B[1]}</option><option value="alt2" ${o==='alt2'?'selected':''}>Take turns ×2</option><option value="alt3" ${o==='alt3'?'selected':''}>Take turns ×3</option><option value="alt4" ${o==='alt4'?'selected':''}>Take turns ×4</option></select><button class="btn ghost sm" data-swap>Swap ${c.pair==='side'?'left/right':'top/bottom'}</button></div><div class="sp" style="color:var(--mute)">${o==='together'?'Both halves play at the same time.':'The waiting half holds still on screen while the other plays.'} This clip is on the ${c.pair==='side'?'left':'top'}.</div>`})():''}`:''}
     ${edId===c.id?'<div class="edhost"></div>':`<label>Start<input type="range" data-k="in" min="0" max="${c.dur}" step="0.1" value="${c.in}" aria-label="Start of clip ${i+1}"></label>
     <label>End<input type="range" data-k="out" min="0" max="${c.dur}" step="0.1" value="${c.out}" aria-label="End of clip ${i+1}"></label>
     <div class="kept" data-kept>${keptBar(c)}</div>
@@ -484,6 +484,8 @@ function renderClips(){
 }
 $('#clipIn').addEventListener('change',e=>{for(const f of e.target.files)addClip(f);e.target.value='';renderClips()});
 $('#clipList').addEventListener('click',e=>{
+  const sw=e.target.closest('[data-swap]');if(sw){if(running)return;const i=clips.findIndex(x=>x.id===sw.closest('.clip').dataset.id),a=clips[i],b=clips[i+1];if(!b)return;
+    b.pair=a.pair;b.order=a.order==='first'?'second':a.order==='second'?'first':a.order;a.pair=null;a.order=undefined;clips[i]=b;clips[i+1]=a;renderClips();updateTiming();drawIdle();return}
   const eo=e.target.closest('[data-edit]');if(eo){if(running){toast('Stop the preview first');return}openEditor(eo.closest('.clip').dataset.id);return}
   const fb=e.target.closest('[data-addfz],[data-delfz]');
   if(fb){if(running)return;const c=clips.find(x=>x.id===fb.closest('.clip').dataset.id);c.freezes=c.freezes||[];
@@ -516,6 +518,7 @@ $('#clipList').addEventListener('change',e=>{
   const nh=e.target.closest('[data-cuthold],[data-fzs]');
   if(nh){const c=clips.find(x=>x.id===nh.closest('.clip').dataset.id),isCut=nh.dataset.cuthold!=null,lo=isCut?0:0.5,v=Math.min(20,Math.max(lo,Math.round((+nh.value||0)*2)/2));nh.value=v;
     if(isCut)c.cuts[+nh.dataset.cuthold].hold=v;else c.freezes[+nh.dataset.fzs].secs=v;updateTiming();return}
+  const od=e.target.closest('[data-order]');if(od){const c=clips.find(x=>x.id===od.closest('.clip').dataset.id);c.order=od.value;renderClips();updateTiming();drawIdle();return}
   const pr=e.target.closest('[data-pair]');if(pr){const c=clips.find(x=>x.id===pr.closest('.clip').dataset.id);c.pair=pr.value||null;renderClips();updateTiming();drawIdle();return}const sel=e.target.closest('[data-sp]');if(!sel)return;const c=clips.find(c=>c.id===sel.closest('.clip').dataset.id);c.speed=sel.value==='auto'?'auto':+sel.value;updateTiming()});
 function loadAudio(f,kind){
   const el=document.createElement('audio');el.preload='auto';el.src=URL.createObjectURL(f);pool.append(el);
@@ -707,17 +710,26 @@ function closeEditor(silent){
 /* ---------- timing ---------- */
 function plan(){
   const P=S.prefs,ok=clips.filter(c=>c.ok&&keptLen(c)>=0.1),isAuto=c=>c.speed==null||c.speed==='auto';
-  const slots=[];for(let i=0;i<ok.length;i++){const c=ok[i];if(c.pair&&ok[i+1]){slots.push({main:c,sub:ok[i+1],lay:c.pair});i++}else slots.push({main:c})}
-  const mains=slots.map(x=>x.main),auto=mains.filter(isAuto);
-  const total=ok.reduce((a,c)=>a+keptLen(c),0),autoTotal=auto.reduce((a,c)=>a+keptLen(c),0),fixedLen=mains.filter(c=>!isAuto(c)).reduce((a,c)=>a+keptLen(c)/c.speed+fzSecs(c),0),autoFz=auto.reduce((a,c)=>a+fzSecs(c),0);
+  const slots=[];for(let i=0;i<ok.length;i++){const c=ok[i];if(c.pair&&ok[i+1]){slots.push({main:c,sub:ok[i+1],lay:c.pair,order:c.order||'together'});i++}else slots.push({main:c})}
+  const seq=x=>!!(x.sub&&x.order&&x.order!=='together');
+  const fk=x=>keptLen(x.main)+(seq(x)?keptLen(x.sub):0),ff=x=>fzSecs(x.main)+(seq(x)?fzSecs(x.sub):0);
+  const mains=slots.map(x=>x.main),aS=slots.filter(x=>isAuto(x.main)),auto=aS.map(x=>x.main);
+  const total=ok.reduce((a,c)=>a+keptLen(c),0),autoTotal=aS.reduce((a,x)=>a+fk(x),0),fixedLen=slots.filter(x=>!isAuto(x.main)).reduce((a,x)=>a+fk(x)/x.main.speed+ff(x),0),autoFz=aS.reduce((a,x)=>a+ff(x),0);
   const hold=Math.max(0,Math.min(10,+P.holdSecs||0)),room=P.target-hold-fixedLen-autoFz;let sp=1,capped=false,over=false;
   if(autoTotal){if(room<=0.3){over=true;sp=16}else sp=autoTotal/room;if(P.noSlow&&sp<1)sp=1;sp=Math.max(0.25,sp)}
-  const mainSp=c=>isAuto(c)?sp:c.speed,slotLen=x=>keptLen(x.main)/mainSp(x.main)+fzSecs(x.main);
+  const mainSp=c=>isAuto(c)?sp:c.speed,slotLen=x=>fk(x)/mainSp(x.main)+ff(x);
   const sub=new Map(),rect=new Map();
-  for(const x of slots){if(x.sub){const r=rectsFor(x.lay);rect.set(x.main,r[0]);rect.set(x.sub,r[1]);sub.set(x.sub,{sp:Math.max(P.noSlow?1:0.25,keptLen(x.sub)/Math.max(0.1,slotLen(x)-fzSecs(x.sub))),with:x.main})}}
+  const win=new Map();
+  for(const x of slots){if(x.sub){const r=rectsFor(x.lay);rect.set(x.main,r[0]);rect.set(x.sub,r[1]);
+    if(seq(x)){const s0=mainSp(x.main),L=slotLen(x),dm=keptLen(x.main)/s0+fzSecs(x.main),ds=keptLen(x.sub)/s0+fzSecs(x.sub);sub.set(x.sub,{sp:s0,with:x.main});
+      // when each half plays; the other holds still
+      const turns=x.order==='alt2'?2:x.order==='alt3'?3:x.order==='alt4'?4:1,first=x.order==='second'?'sub':'main',wm=[],ws=[];let t=0;
+      for(let k=0;k<turns;k++){for(const who of first==='main'?['main','sub']:['sub','main']){const d=(who==='main'?dm:ds)/turns;(who==='main'?wm:ws).push([t,t+d]);t+=d}}
+      win.set(x.main,wm);win.set(x.sub,ws);void L}
+    else sub.set(x.sub,{sp:Math.max(P.noSlow?1:0.25,keptLen(x.sub)/Math.max(0.1,slotLen(x)-fzSecs(x.sub))),with:x.main})}}
   const spd=c=>sub.has(c)?sub.get(c).sp:mainSp(c);
   const foot=slots.reduce((a,x)=>a+slotLen(x),0);
-  return {ok,slots,total,speed:sp,len:foot+(ok.length?hold:0),foot,hold,capped:capped||over,over,spd,slotLen,subOf:c=>sub.get(c),rectOf:c=>rect.get(c)||{x:0,y:0,w:cv.width,h:cv.height},autoN:auto.length,fixedLen};
+  return {ok,slots,total,speed:sp,len:foot+(ok.length?hold:0),foot,hold,capped:capped||over,over,spd,slotLen,subOf:c=>sub.get(c),winOf:c=>win.get(c)||null,isSeq:seq,rectOf:c=>rect.get(c)||{x:0,y:0,w:cv.width,h:cv.height},autoN:auto.length,fixedLen};
 }
 function updateTiming(){
   const pl=plan(),P=S.prefs;
@@ -807,30 +819,33 @@ async function run(mode){
   const nextFrame=()=>new Promise(r=>requestAnimationFrame(r));
   const playV=async v=>{try{await v.play()}catch(e){v.muted=true;try{await v.play()}catch(e2){}}};
   async function playSlot(sl,offset){
-    const ms=[sl.main,sl.sub].filter(Boolean).map(c=>{const sp=pl.spd(c),lapse=sp>LAPSE;return {c,R:pl.rectOf(c),sp,lapse,skim:lapse&&mode!=='export',sg:segsOf(c),j:0,done:false,acc:0,fz:freezesOf(c),fi:0,fzUntil:0,fzStart:0,fzLen:0,fzDone:0,fr:lapse&&mode==='export'?c.cache.frames:null,ready:new Map(),asked:new Set(),shown:-1,last:null}});
+    const ms=[sl.main,sl.sub].filter(Boolean).map(c=>{const sp=pl.spd(c),lapse=sp>LAPSE;return {c,R:pl.rectOf(c),sp,lapse,skim:lapse&&mode!=='export',sg:segsOf(c),j:0,done:false,acc:0,fz:freezesOf(c),fi:0,fzUntil:0,fzStart:0,fzLen:0,fzDone:0,fr:lapse&&mode==='export'?c.cache.frames:null,win:pl.winOf(c),le:0,ready:new Map(),asked:new Set(),shown:-1,last:null}});
     const want=(m,i)=>{if(i<m.fr.length&&!m.asked.has(i)){m.asked.add(i);createImageBitmap(m.fr[i]).then(b=>m.ready.set(i,b)).catch(()=>{})}};
     const keptAt=(m,el)=>{let rem=el,kp=0;for(const f of m.fzl){const reach=(f.x-kp)/m.sp;if(rem<reach){kp+=rem*m.sp;return kp}rem-=reach;kp=f.x;if(rem<f.secs)return kp;rem-=f.secs}return Math.min(keptLen(m.c),kp+rem*m.sp)};
     for(const m of ms){if(m.skim){m.h=(await helpers(m.c,1))[0];m.fzl=freezesOf(m.c).map(f=>({x:keptPos(m.c,f.at),secs:f.secs}));m.total=keptLen(m.c)/m.sp+fzSecs(m.c);await seek(m.h,srcAt(m.c,0));continue}
       if(m.lapse){for(let i=0;i<24;i++)want(m,i);const w0=performance.now();while(!m.ready.has(0)&&performance.now()-w0<3000)await new Promise(r=>setTimeout(r,10))}else{m.c.v.playbackRate=m.sp;if('preservesPitch' in m.c.v)m.c.v.preservesPitch=true}}
-    await Promise.all(ms.filter(m=>!m.lapse).map(m=>playV(m.c.v)));
-    const main=ms[0],len=pl.slotLen(sl);let el=0,last=performance.now();
+    const inWin=(m,t)=>!m.win||m.win.some(([a,b])=>t>=a&&t<b);
+    await Promise.all(ms.filter(m=>!m.lapse&&inWin(m,0)).map(m=>playV(m.c.v)));
+    const main=ms[0],len=pl.slotLen(sl),seqm=pl.isSeq(sl);let el=0,last=performance.now();
     while(!R.stop){
-      await nextFrame();const now=performance.now();el+=(now-last)/1000;last=now;let seekM=null;
+      await nextFrame();const now=performance.now(),dt=(now-last)/1000;el+=dt;last=now;let seekM=null;
       for(const m of ms){
-        if(m.skim){const tg=srcAt(m.c,keptAt(m,el));if(!m.busy&&Math.abs(m.h.currentTime-tg)>0.02){m.busy=1;seek(m.h,tg).then(()=>{m.busy=0})}if(el>=m.total)m.done=true}
-        else if(m.lapse){const n=m.fr.length,i=Math.min(n-1,Math.floor(el*LFPS));for(let k=i;k<i+24;k++)want(m,k);for(let q=i;q>m.shown;q--)if(m.ready.has(q)){for(const [k,b] of m.ready)if(k<q){b.close&&b.close();m.ready.delete(k)}m.shown=q;m.last=m.ready.get(q);break}if(el>=n/LFPS)m.done=true}
+        const on=inWin(m,el);if(on)m.le+=dt;
+        if(!m.lapse&&!m.done&&!m.fzUntil){const v=m.c.v;if(!on&&!v.paused)v.pause();else if(on&&v.paused&&v.currentTime<m.sg[m.j][1]-0.05&&!v.ended&&!m.starting){m.starting=1;playV(v).finally(()=>{m.starting=0})}}
+        if(m.skim){const tg=srcAt(m.c,keptAt(m,m.le));if(!m.busy&&Math.abs(m.h.currentTime-tg)>0.02){m.busy=1;seek(m.h,tg).then(()=>{m.busy=0})}if(m.le>=m.total)m.done=true}
+        else if(m.lapse){const n=m.fr.length,i=Math.min(n-1,Math.floor(m.le*LFPS));for(let k=i;k<i+24;k++)want(m,k);for(let q=i;q>m.shown;q--)if(m.ready.has(q)){for(const [k,b] of m.ready)if(k<q){b.close&&b.close();m.ready.delete(k)}m.shown=q;m.last=m.ready.get(q);break}if(m.le>=n/LFPS)m.done=true}
         else if(!m.done){const v=m.c.v,[sa,sb]=m.sg[m.j];
-          if(m.fzUntil){if(now<m.fzUntil)continue;m.fzDone+=m.fzLen;m.fzUntil=0;if(v.currentTime<sb-0.05&&!v.ended)playV(v)}
+          if(m.fzUntil){if(now<m.fzUntil)continue;m.fzDone+=m.fzLen;m.fzUntil=0;if(on&&v.currentTime<sb-0.05&&!v.ended)playV(v)}
           const f=m.fz[m.fi];if(!m.fzUntil&&f&&f.at<=sb+0.001&&(v.currentTime>=Math.min(f.at,sb)-0.03||v.ended)){v.pause();m.fzUntil=now+f.secs*1000;m.fzStart=now;m.fzLen=f.secs;m.fi++;continue}
           if(v.currentTime>=sb-0.03||v.ended){v.pause();m.acc+=sb-sa;if(m.j<m.sg.length-1){m.j++;if(!seekM)seekM=m}else m.done=true}}
       }
       for(const m of ms){if(m.skim){const h=m.h;drawBase(h,h.videoWidth,h.videoHeight,m.c.rot||0,m.R,zoomAt(m.c,h.currentTime,m.sp),angleAt(m.c,h.currentTime,m.sp))}else if(m.lapse){if(m.last)g.drawImage(m.last,m.R.x,m.R.y,m.R.w,m.R.h)}else drawBase(m.c.v,m.c.v.videoWidth,m.c.v.videoHeight,m.c.rot||0,m.R,zoomAt(m.c,m.c.v.currentTime,m.sp),angleAt(m.c,m.c.v.currentTime,m.sp))}
       if(sl.sub)drawDivider(sl.lay);
-      const t=offset+Math.min(len,main.lapse?el:(main.acc+(main.done||main.fzUntil?0:Math.max(0,main.c.v.currentTime-main.sg[main.j][0])))/main.sp+main.fzDone+(main.fzUntil?(now-main.fzStart)/1000:0));
+      const t=offset+Math.min(len,seqm||main.lapse?el:(main.acc+(main.done||main.fzUntil?0:Math.max(0,main.c.v.currentTime-main.sg[main.j][0])))/main.sp+main.fzDone+(main.fzUntil?(now-main.fzStart)/1000:0));
       drawOverlay(t);onT(t);
-      if(main.done)break;
-      if(seekM){const others=ms.filter(m=>m!==seekM&&!m.lapse&&!m.done);others.forEach(m=>m.c.v.pause());
-        await holdStill(()=>seek(seekM.c.v,seekM.sg[seekM.j][0]));await Promise.all([seekM,...others].map(m=>playV(m.c.v)));last=performance.now()}
+      if(seqm?el>=len||ms.every(m=>m.done):main.done)break;
+      if(seekM){const others=ms.filter(m=>m!==seekM&&!m.lapse&&!m.done&&!m.c.v.paused);others.forEach(m=>m.c.v.pause());
+        await holdStill(()=>seek(seekM.c.v,seekM.sg[seekM.j][0]));await Promise.all([seekM,...others].filter(m=>inWin(m,el)).map(m=>playV(m.c.v)));last=performance.now()}
     }
     for(const m of ms){if(m.skim)dropHelpers(m.c);else if(!m.lapse){m.c.v.pause();m.c.v.muted=false}for(const b of m.ready.values())b.close&&b.close()}
   }
