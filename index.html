@@ -50,6 +50,9 @@ button,input,select,textarea{font:inherit;color:inherit}
 .tl{margin:10px 8px 0}
 .strip{display:flex;height:34px;border-radius:8px;overflow:hidden;background:var(--soft)}
 .strip span{display:grid;place-items:center;font-size:12px;font-weight:700;color:#fff;border-inline-end:2px solid var(--bg);overflow:hidden;white-space:nowrap}
+.lanes{position:relative;height:34px;border-radius:8px;background:var(--soft);overflow:hidden}
+.lanes.two{height:56px;background:repeating-linear-gradient(180deg,var(--soft) 0 27px,var(--bg) 27px 29px,var(--soft) 29px 56px)}
+.lanes span{position:absolute;display:grid;place-items:center;font-size:12px;font-weight:700;color:#fff;border:1px solid var(--bg);border-radius:6px;overflow:hidden;white-space:nowrap}
 .vbar{height:10px;border-radius:5px;background:var(--soft);margin-top:6px;overflow:hidden}
 .vbar i{display:block;height:100%;background:var(--teal)}
 .tlcap{display:flex;justify-content:space-between;gap:8px;font-size:13px;color:var(--mute);margin-top:4px;flex-wrap:wrap}
@@ -230,6 +233,7 @@ input[type=number]{width:96px}
       <p class="hint" id="shapeNote" style="margin:6px 0 0"></p>
       <label class="chk" style="margin:0"><input type="checkbox" id="noSlow"> Never slow clips down (if they're already short, keep them at normal speed)</label>
       <div class="row"><span style="font-size:14px;font-weight:600">Shape</span><div class="seg" id="fmtSeg"><button data-v="9x16">Reel 9:16</button><button data-v="4x5">Feed 4:5</button><button data-v="1x1">Square</button><button data-v="16x9">Landscape 16:9</button></div></div>
+      <div class="row"><span style="font-size:14px;font-weight:600">Split screen</span><div class="seg" id="splitSeg"><button data-v="stack">Top &amp; bottom</button><button data-v="side">Left &amp; right</button></div></div>
       <div class="row"><span style="font-size:14px;font-weight:600">Framing</span><div class="seg" id="fitSeg"><button data-v="fill">Fill (crop)</button><button data-v="blur">Fit + blurred edges</button></div></div>
     </div>
 
@@ -328,7 +332,7 @@ input[type=number]{width:96px}
 const $=s=>document.querySelector(s);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
-const fmtT=s=>{s=Math.max(0,s||0);if(s<60)return s.toFixed(1)+'s';const m=Math.floor(s/60);return m+':'+pad(Math.floor(s-m*60))};
+const fmtT=s=>{s=Math.max(0,s||0);if(s<59.95)return s.toFixed(1)+'s';s=Math.round(s);const m=Math.floor(s/60);return m+':'+pad(s-m*60)};
 const ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
 const parse=s=>{const [y,m,d]=String(s).split('-').map(Number);return new Date(y,(m||1)-1,d||1)};
 const addDays=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x};
@@ -348,7 +352,7 @@ const fx=x=>(+(+x).toFixed(2))+'×';
 const COLORS=['#ff4b2b','#0d7a71','#3a3a36','#c2410c','#0f766e','#57534e'];
 const ICON={up:'<svg viewBox="0 0 16 16"><path d="M8 3l5 6H3z" fill="currentColor"/></svg>',down:'<svg viewBox="0 0 16 16"><path d="M8 13L3 7h10z" fill="currentColor"/></svg>',del:'<svg viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="2"/></svg>'};
 
-const DEF={goal:3,items:[],tagSets:[],prefs:{target:30,fmt:'9x16',fit:'blur',noSlow:true,clipMute:true,holdSecs:0,handle:'',hookSecs:3,clipVol:0.25,voVol:1,musVol:0.25}};
+const DEF={goal:3,items:[],tagSets:[],prefs:{target:30,fmt:'9x16',fit:'blur',noSlow:true,clipMute:true,holdSecs:0,split:'stack',handle:'',hookSecs:3,clipVol:0.25,voVol:1,musVol:0.25}};
 const merge=x=>({goal:+x.goal||3,items:Array.isArray(x.items)?x.items:[],tagSets:Array.isArray(x.tagSets)?x.tagSets:[],prefs:Object.assign({},DEF.prefs,x.prefs||{})});
 let S=merge(DEF);
 let E={hook:'',script:'',caption:'',itemId:null,voDelay:0};
@@ -425,7 +429,8 @@ function drawBase(src,sw,sh,rot,R,zm,an){
 }
 function rectsFor(lay){const W=cv.width,H=cv.height,hw=Math.round(W/2),hh=Math.round(H/2);return lay==='side'?[{x:0,y:0,w:hw,h:H},{x:hw,y:0,w:W-hw,h:H}]:[{x:0,y:0,w:W,h:hh},{x:0,y:hh,w:W,h:H-hh}]}
 function drawDivider(lay){const W=cv.width,H=cv.height,d=Math.round(Math.min(W,H)*0.006);g.fillStyle='#000';if(lay==='side')g.fillRect(Math.round(W/2-d/2),0,d,H);else g.fillRect(0,Math.round(H/2-d/2),W,d)}
-function drawSlotStill(sl,t){if(sl.sub){const [a,b]=rectsFor(sl.lay);drawBase(sl.main.v,sl.main.v.videoWidth,sl.main.v.videoHeight,sl.main.rot||0,a,zoomAt(sl.main,sl.main.v.currentTime,1),angleAt(sl.main,sl.main.v.currentTime,1));drawBase(sl.sub.v,sl.sub.v.videoWidth,sl.sub.v.videoHeight,sl.sub.rot||0,b,zoomAt(sl.sub,sl.sub.v.currentTime,1),angleAt(sl.sub,sl.sub.v.currentTime,1));drawDivider(sl.lay);drawOverlay(t)}else drawFrame(sl.main,t)}
+function drawSceneStill(pl,t){const sc=sceneAt(pl,t);if(!sc)return;const d=c=>drawBase(c.v,c.v.videoWidth,c.v.videoHeight,c.rot||0,pl.rectOf(c),zoomAt(c,c.v.currentTime,1),angleAt(c,c.v.currentTime,1));
+  if(sc.full)d(sc.full);else{g.fillStyle='#000';g.fillRect(0,0,cv.width,cv.height);if(sc.top)d(sc.top);if(sc.bottom)d(sc.bottom);drawDivider(pl.split)}drawOverlay(t)}
 function drawOverlay(t){
   const W=cv.width,H=cv.height,P=S.prefs,M=Math.min(W,H);
   if(E.hook&&E.hook.trim()&&t<P.hookSecs){
@@ -438,7 +443,7 @@ function drawOverlay(t){
   if(P.handle){const fs=Math.round(M*0.034),y=H*(W>H?0.86:0.735);g.font='700 '+fs+'px Archivo, system-ui, sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillStyle='rgba(0,0,0,.45)';const w=g.measureText(P.handle).width+fs*1.2;rr((W-w)/2,y-fs*0.8,w,fs*1.6,fs*0.8);g.fill();g.fillStyle='#fff';g.fillText(P.handle,W/2,y)}
 }
 function drawFrame(c,t){drawBase(c.v,c.v.videoWidth,c.v.videoHeight,c.rot||0,null,zoomAt(c,c.v.currentTime,1),angleAt(c,c.v.currentTime,1));drawOverlay(t)}
-function drawIdle(){if(running)return;const sl=plan().slots[0];$('#empty').hidden=!!clips.length;if(sl)drawSlotStill(sl,0);else{g.fillStyle='#000';g.fillRect(0,0,cv.width,cv.height)}}
+function drawIdle(){if(running)return;const pl=plan();$('#empty').hidden=!!clips.length;if(pl.ok.length)drawSceneStill(pl,0);else{g.fillStyle='#000';g.fillRect(0,0,cv.width,cv.height)}}
 
 /* ---------- media ---------- */
 const pool=$('#pool');
@@ -464,8 +469,13 @@ function renderClips(){
     ${c.thumb?`<img src="${c.thumb}" alt="" data-edit title="Watch &amp; edit" style="cursor:pointer;transform:rotate(${c.rot||0}deg)">`:'<div class="ph"></div>'}
     <div><div class="nm">${i+1}. ${esc(c.name)}</div>
     ${c.err?'<div class="warn">This browser can\'t play this file. iPhone HEVC videos may need Safari, or export them as "Most Compatible".</div>':c.ok?`<div class="meta" data-meta></div>
-    ${pl0.subOf(c)?`<div class="sp pairnote">Plays at the same time as clip ${clips.indexOf(pl0.subOf(c).with)+1}, sped to finish with it</div>`:`<div class="sp">Speed <select data-sp aria-label="Speed of clip ${i+1}">${SPEEDS.map(v=>`<option value="${v}" ${String(c.speed||'auto')===String(v)?'selected':''}>${v==='auto'?'Auto (fit to length)':v+'×'}</option>`).join('')}</select></div>`}
-    ${i<clips.length-1&&!pl0.subOf(c)?`<div class="sp">Play together with clip ${i+2} <select data-pair aria-label="Collage clip ${i+1} with the next clip"><option value="">Off</option><option value="stack" ${c.pair==='stack'?'selected':''}>Stacked (top &amp; bottom)</option><option value="side" ${c.pair==='side'?'selected':''}>Side by side</option></select></div>${c.pair?(()=>{const A=c.pair==='side'?['Left','right']:['Top','bottom'],B=c.pair==='side'?['Right','left']:['Bottom','top'],o=c.order||'together';return `<div class="sp">Play order <select data-order aria-label="Which half plays when"><option value="together" ${o==='together'?'selected':''}>Both at once</option><option value="first" ${o==='first'?'selected':''}>${A[0]} first, then ${A[1]}</option><option value="second" ${o==='second'?'selected':''}>${B[0]} first, then ${B[1]}</option><option value="alt2" ${o==='alt2'?'selected':''}>Take turns ×2</option><option value="alt3" ${o==='alt3'?'selected':''}>Take turns ×3</option><option value="alt4" ${o==='alt4'?'selected':''}>Take turns ×4</option></select><button class="btn ghost sm" data-swap>Swap ${c.pair==='side'?'left/right':'top/bottom'}</button></div><div class="sp" style="color:var(--mute)">${o==='together'?'Both halves play at the same time.':'The waiting half holds still on screen while the other plays.'} This clip is on the ${c.pair==='side'?'left':'top'}.</div>`})():''}`:''}
+    <div class="sp">Speed <select data-sp aria-label="Speed of clip ${i+1}">${SPEEDS.map(v=>`<option value="${v}" ${String(c.speed||'auto')===String(v)?'selected':''}>${v==='auto'?'Auto (fit to length)':v+'×'}</option>`).join('')}</select></div>
+    ${(()=>{const H=pl0.split==='side'?['Left half','Right half']:['Top half','Bottom half'],pos=c.pos||'full',ref=c.startRef?c.startRef.kind+':'+c.startRef.id:'auto',info=pl0.sched.map.get(c);
+      const earlier=clips.slice(0,i).filter(x=>x.ok);
+      const autoLbl=pos==='full'?'After everything before it':'After the previous '+(pos==='top'?H[0]:H[1]).split(' ')[0].toLowerCase()+' clip (or at the start of the split)';
+      return `<div class="sp">Show <select data-pos aria-label="Where clip ${i+1} appears"><option value="full" ${pos==='full'?'selected':''}>Full screen</option><option value="top" ${pos==='top'?'selected':''}>${H[0]}</option><option value="bottom" ${pos==='bottom'?'selected':''}>${H[1]}</option></select></div>`+
+      (i>0?`<div class="sp">Starts <select data-start aria-label="When clip ${i+1} starts"><option value="auto" ${ref==='auto'?'selected':''}>${autoLbl}</option>${earlier.map(x=>{const n=clips.indexOf(x)+1;return `<option value="after:${x.id}" ${ref==='after:'+x.id?'selected':''}>After clip ${n} finishes</option><option value="with:${x.id}" ${ref==='with:'+x.id?'selected':''}>Together with clip ${n}</option>`}).join('')}</select></div>`:'')+
+      (info?`<div class="sp" style="color:var(--mute)">Plays ${fmtT(info.start)} → ${fmtT(info.end)} of your video${pos!=='full'?' · waits on its first frame before, holds its last frame after':''}</div>`:'')})()}
     ${edId===c.id?'<div class="edhost"></div>':`<label>Start<input type="range" data-k="in" min="0" max="${c.dur}" step="0.1" value="${c.in}" aria-label="Start of clip ${i+1}"></label>
     <label>End<input type="range" data-k="out" min="0" max="${c.dur}" step="0.1" value="${c.out}" aria-label="End of clip ${i+1}"></label>
     <div class="kept" data-kept>${keptBar(c)}</div>
@@ -484,8 +494,6 @@ function renderClips(){
 }
 $('#clipIn').addEventListener('change',e=>{for(const f of e.target.files)addClip(f);e.target.value='';renderClips()});
 $('#clipList').addEventListener('click',e=>{
-  const sw=e.target.closest('[data-swap]');if(sw){if(running)return;const i=clips.findIndex(x=>x.id===sw.closest('.clip').dataset.id),a=clips[i],b=clips[i+1];if(!b)return;
-    b.pair=a.pair;b.order=a.order==='first'?'second':a.order==='second'?'first':a.order;a.pair=null;a.order=undefined;clips[i]=b;clips[i+1]=a;renderClips();updateTiming();drawIdle();return}
   const eo=e.target.closest('[data-edit]');if(eo){if(running){toast('Stop the preview first');return}openEditor(eo.closest('.clip').dataset.id);return}
   const fb=e.target.closest('[data-addfz],[data-delfz]');
   if(fb){if(running)return;const c=clips.find(x=>x.id===fb.closest('.clip').dataset.id);c.freezes=c.freezes||[];
@@ -497,7 +505,7 @@ $('#clipList').addEventListener('click',e=>{
     renderClips();updateTiming();return}
   let c0;const b=e.target.closest('[data-act]');if(!b||running)return;const id=b.closest('.clip').dataset.id,i=clips.findIndex(c=>c.id===id);
   if(b.dataset.act==='rot'){c0=clips[i];c0.rot=((c0.rot||0)+90)%360;renderClips();updateTiming();drawIdle();return}
-  if(b.dataset.act==='del'){const [c]=clips.splice(i,1);c.v.remove();URL.revokeObjectURL(c.url)}
+  if(b.dataset.act==='del'){for(const x of clips)if(x.startRef&&x.startRef.id===clips[i].id)x.startRef=null;const [c]=clips.splice(i,1);c.v.remove();URL.revokeObjectURL(c.url)}
   else{const j=b.dataset.act==='up'?i-1:i+1;if(j<0||j>=clips.length)return;[clips[i],clips[j]]=[clips[j],clips[i]]}
   renderClips();updateTiming();drawIdle();
 });
@@ -518,8 +526,8 @@ $('#clipList').addEventListener('change',e=>{
   const nh=e.target.closest('[data-cuthold],[data-fzs]');
   if(nh){const c=clips.find(x=>x.id===nh.closest('.clip').dataset.id),isCut=nh.dataset.cuthold!=null,lo=isCut?0:0.5,v=Math.min(20,Math.max(lo,Math.round((+nh.value||0)*2)/2));nh.value=v;
     if(isCut)c.cuts[+nh.dataset.cuthold].hold=v;else c.freezes[+nh.dataset.fzs].secs=v;updateTiming();return}
-  const od=e.target.closest('[data-order]');if(od){const c=clips.find(x=>x.id===od.closest('.clip').dataset.id);c.order=od.value;renderClips();updateTiming();drawIdle();return}
-  const pr=e.target.closest('[data-pair]');if(pr){const c=clips.find(x=>x.id===pr.closest('.clip').dataset.id);c.pair=pr.value||null;renderClips();updateTiming();drawIdle();return}const sel=e.target.closest('[data-sp]');if(!sel)return;const c=clips.find(c=>c.id===sel.closest('.clip').dataset.id);c.speed=sel.value==='auto'?'auto':+sel.value;updateTiming()});
+  const ps=e.target.closest('[data-pos]');if(ps){const c=clips.find(x=>x.id===ps.closest('.clip').dataset.id);c.pos=ps.value;renderClips();updateTiming();drawIdle();return}
+  const sr=e.target.closest('[data-start]');if(sr){const c=clips.find(x=>x.id===sr.closest('.clip').dataset.id);const [k,id]=sr.value.split(':');c.startRef=k==='auto'?null:{kind:k,id};renderClips();updateTiming();drawIdle();return}const sel=e.target.closest('[data-sp]');if(!sel)return;const c=clips.find(c=>c.id===sel.closest('.clip').dataset.id);c.speed=sel.value==='auto'?'auto':+sel.value;updateTiming()});
 function loadAudio(f,kind){
   const el=document.createElement('audio');el.preload='auto';el.src=URL.createObjectURL(f);pool.append(el);
   const o={name:f.name,el,dur:0};
@@ -708,42 +716,57 @@ function closeEditor(silent){
   if(!silent){renderClips();updateTiming();drawIdle()}
 }
 /* ---------- timing ---------- */
+// When each clip plays. Full-screen clips play one after another. Top/bottom clips form a split section: each half is its
+// own track, a clip follows the previous clip on its track unless told to start "with" or "after" another clip.
+function schedule(ok,dur){
+  const map=new Map(),blocks=[];let allEnd=0,sec=null;
+  for(const c of ok){
+    const d=dur(c),pos=c.pos==='top'||c.pos==='bottom'?c.pos:'full';let start;
+    if(pos==='full'){sec=null;start=allEnd}
+    else{if(!sec){sec={top:[],bottom:[],end:{top:allEnd,bottom:allEnd}};blocks.push({type:'split',sec})}start=sec.end[pos]}
+    const ref=c.startRef&&ok.find(x=>x.id===c.startRef.id),r=ref&&map.get(ref);if(r)start=c.startRef.kind==='with'?r.start:r.end;
+    const end=start+d;map.set(c,{start,end,pos,dur:d});
+    if(pos==='full')blocks.push({type:'full',c,start});else{sec[pos].push(c);sec.end[pos]=Math.max(sec.end[pos],end)}
+    allEnd=Math.max(allEnd,end);
+  }
+  for(const b of blocks)if(b.type==='split')b.start=Math.min(...[...b.sec.top,...b.sec.bottom].map(c=>map.get(c).start));
+  blocks.sort((a,b)=>a.start-b.start);
+  return {map,blocks,total:allEnd};
+}
 function plan(){
   const P=S.prefs,ok=clips.filter(c=>c.ok&&keptLen(c)>=0.1),isAuto=c=>c.speed==null||c.speed==='auto';
-  const slots=[];for(let i=0;i<ok.length;i++){const c=ok[i];if(c.pair&&ok[i+1]){slots.push({main:c,sub:ok[i+1],lay:c.pair,order:c.order||'together'});i++}else slots.push({main:c})}
-  const seq=x=>!!(x.sub&&x.order&&x.order!=='together');
-  const fk=x=>keptLen(x.main)+(seq(x)?keptLen(x.sub):0),ff=x=>fzSecs(x.main)+(seq(x)?fzSecs(x.sub):0);
-  const mains=slots.map(x=>x.main),aS=slots.filter(x=>isAuto(x.main)),auto=aS.map(x=>x.main);
-  const total=ok.reduce((a,c)=>a+keptLen(c),0),autoTotal=aS.reduce((a,x)=>a+fk(x),0),fixedLen=slots.filter(x=>!isAuto(x.main)).reduce((a,x)=>a+fk(x)/x.main.speed+ff(x),0),autoFz=aS.reduce((a,x)=>a+ff(x),0);
-  const hold=Math.max(0,Math.min(10,+P.holdSecs||0)),room=P.target-hold-fixedLen-autoFz;let sp=1,capped=false,over=false;
-  if(autoTotal){if(room<=0.3){over=true;sp=16}else sp=autoTotal/room;if(P.noSlow&&sp<1)sp=1;sp=Math.max(0.25,sp)}
-  const mainSp=c=>isAuto(c)?sp:c.speed,slotLen=x=>fk(x)/mainSp(x.main)+ff(x);
-  const sub=new Map(),rect=new Map();
-  const win=new Map();
-  for(const x of slots){if(x.sub){const r=rectsFor(x.lay);rect.set(x.main,r[0]);rect.set(x.sub,r[1]);
-    if(seq(x)){const s0=mainSp(x.main),L=slotLen(x),dm=keptLen(x.main)/s0+fzSecs(x.main),ds=keptLen(x.sub)/s0+fzSecs(x.sub);sub.set(x.sub,{sp:s0,with:x.main});
-      // when each half plays; the other holds still
-      const turns=x.order==='alt2'?2:x.order==='alt3'?3:x.order==='alt4'?4:1,first=x.order==='second'?'sub':'main',wm=[],ws=[];let t=0;
-      for(let k=0;k<turns;k++){for(const who of first==='main'?['main','sub']:['sub','main']){const d=(who==='main'?dm:ds)/turns;(who==='main'?wm:ws).push([t,t+d]);t+=d}}
-      win.set(x.main,wm);win.set(x.sub,ws);void L}
-    else sub.set(x.sub,{sp:Math.max(P.noSlow?1:0.25,keptLen(x.sub)/Math.max(0.1,slotLen(x)-fzSecs(x.sub))),with:x.main})}}
-  const spd=c=>sub.has(c)?sub.get(c).sp:mainSp(c);
-  const foot=slots.reduce((a,x)=>a+slotLen(x),0);
-  return {ok,slots,total,speed:sp,len:foot+(ok.length?hold:0),foot,hold,capped:capped||over,over,spd,slotLen,subOf:c=>sub.get(c),winOf:c=>win.get(c)||null,isSeq:seq,rectOf:c=>rect.get(c)||{x:0,y:0,w:cv.width,h:cv.height},autoN:auto.length,fixedLen};
+  const hold=Math.max(0,Math.min(10,+P.holdSecs||0)),avail=Math.max(0.5,P.target-hold),total=ok.reduce((a,c)=>a+keptLen(c),0);
+  const durAt=sp=>c=>keptLen(c)/(isAuto(c)?sp:c.speed)+fzSecs(c),auto=ok.filter(isAuto);
+  let sp=1,over=false;
+  if(auto.length){let lo=0.02,hi=20000;if(schedule(ok,durAt(hi)).total>avail+0.05){over=true;sp=hi}else{for(let k=0;k<48;k++){const mid=Math.sqrt(lo*hi);if(schedule(ok,durAt(mid)).total>avail)lo=mid;else hi=mid}sp=hi}if(P.noSlow&&sp<1)sp=1;sp=Math.max(0.25,sp)}
+  const sched=schedule(ok,durAt(sp)),spd=c=>isAuto(c)?sp:c.speed,split=P.split==='side'?'side':'stack',rs=rectsFor(split);
+  const fixedLen=schedule(ok,c=>isAuto(c)?fzSecs(c):keptLen(c)/c.speed+fzSecs(c)).total;
+  return {ok,sched,total,speed:sp,len:sched.total+(ok.length?hold:0),foot:sched.total,hold,capped:over,over,spd,split,autoN:auto.length,fixedLen,
+    rectOf:c=>c.pos==='top'?rs[0]:c.pos==='bottom'?rs[1]:{x:0,y:0,w:cv.width,h:cv.height},hasSplit:ok.some(c=>c.pos==='top'||c.pos==='bottom')};
 }
+// What is on screen at time t: one full-screen clip, or a top and a bottom clip (playing, or holding a frame while it waits)
+function sceneAt(pl,t){
+  let cur=null;for(const b of pl.sched.blocks){if(b.start<=t+1e-6)cur=b;else break}cur=cur||pl.sched.blocks[0];if(!cur)return null;
+  if(cur.type==='full')return {full:cur.c};
+  const st=c=>pl.sched.map.get(c).start,pick=a=>{if(!a.length)return null;const s=a.filter(c=>st(c)<=t+1e-6).sort((x,y)=>st(x)-st(y));return s.length?s[s.length-1]:a.slice().sort((x,y)=>st(x)-st(y))[0]};
+  return {top:pick(cur.sec.top),bottom:pick(cur.sec.bottom)};
+}
+const sceneClips=sc=>!sc?[]:sc.full?[sc.full]:[sc.top,sc.bottom].filter(Boolean);
 function updateTiming(){
   const pl=plan(),P=S.prefs;
   $('#clock').textContent=fmtT(0)+' / '+fmtT(pl.total?pl.len:P.target);
   if(!pl.total){$('#speedBig').textContent='—';$('#speedTxt').textContent='Add clips to see the speed.';$('#tl').innerHTML='';renderAudio();return}
-  $('#speedBig').innerHTML=pl.autoN?fx(pl.speed)+' <small>'+(pl.autoN<pl.slots.length?'auto speed for the rest':'speed-up')+'</small>':'Your speeds <small>no auto clips</small>';
+  $('#speedBig').innerHTML=pl.autoN?fx(pl.speed)+' <small>'+(pl.autoN<pl.ok.length?'auto speed for the rest':'speed-up')+'</small>':'Your speeds <small>no auto clips</small>';
   $('#speedTxt').innerHTML=pl.over?`<span class="warn">Clips with a set speed${pl.hold?' plus the '+fmtT(pl.hold)+' hold':''} already fill ${fmtT(pl.fixedLen+pl.hold)} of your ${fmtT(P.target)}. Speed them up, switch some to Auto, or pick a longer length.</span>`:
     `${fmtT(pl.total)} of footage → final video <b>${fmtT(pl.len)}</b>`+(pl.hold?` (${fmtT(pl.foot)} of clips + ${fmtT(pl.hold)} hold on the last frame).`:'.')+(pl.autoN?'':' Set any clip to Auto to fit '+fmtT(P.target)+' exactly.')+(pl.ok.some(c=>pl.spd(c)>LAPSE)?' Clips above '+LAPSE+'× become a smooth timelapse; the app samples their frames first, which takes a little while before playback starts.':pl.speed>4&&pl.autoN?' Above 4× motion looks frantic; trimming the dull parts keeps it watchable.':'');
   const voLen=vo&&vo.dur?vo.dur+E.voDelay:0;
-  $('#tl').innerHTML=`<div class="strip">${pl.slots.map((x,i)=>`<span title="${x.sub?'Collage':'Clip'} at ${fx(pl.spd(x.main))}" style="width:${pl.slotLen(x)/pl.len*100}%;background:${x.sub?'repeating-linear-gradient(90deg,'+COLORS[i%COLORS.length]+' 0 50%,'+COLORS[(i+1)%COLORS.length]+' 50% 100%)':COLORS[i%COLORS.length]}">${clips.indexOf(x.main)+1}${x.sub?'+'+(clips.indexOf(x.sub)+1):''} · ${fx(pl.spd(x.main))}</span>`).join('')}${pl.hold?`<span title="Hold on last frame" style="width:${pl.hold/pl.len*100}%;background:repeating-linear-gradient(135deg,#8a8a84 0 6px,#a3a39c 6px 12px)">Hold</span>`:''}</div>
+  const L=pl.len,lane=pl.hasSplit;
+  $('#tl').innerHTML=`<div class="lanes${lane?' two':''}">${pl.ok.map((c,i)=>{const q=pl.sched.map.get(c),n=clips.indexOf(c)+1,top=q.pos==='bottom'?'50%':'0',h=q.pos==='full'||!lane?'100%':'50%';
+      return `<span title="Clip ${n}: ${fmtT(q.start)} → ${fmtT(q.end)} at ${fx(pl.spd(c))}" style="left:${q.start/L*100}%;width:${(q.end-q.start)/L*100}%;top:${top};height:${h};background:${COLORS[i%COLORS.length]}">${n}${q.end-q.start>L*0.12?' · '+fx(pl.spd(c)):''}</span>`}).join('')}${pl.hold?`<span title="Hold on last frame" style="left:${pl.foot/L*100}%;width:${pl.hold/L*100}%;top:0;height:100%;background:repeating-linear-gradient(135deg,#8a8a84 0 6px,#a3a39c 6px 12px)">Hold</span>`:''}</div>
    <div class="vbar" title="Voiceover"><i style="margin-left:${vo?Math.min(100,E.voDelay/pl.len*100):0}%;width:${vo?Math.min(100,(vo.dur)/pl.len*100):0}%"></i></div>
    <div class="tlcap"><span>Video ${fmtT(pl.len)}</span><span>${vo?(voLen>pl.len+0.3?'<span class="warn">Voice runs '+fmtT(voLen)+' — it gets cut off</span>':'Voice '+fmtT(voLen)):'No voiceover yet'}</span></div>`;
   renderAudio();scriptMeter();
-  document.querySelectorAll('#clipList .clip').forEach(li=>{const c=clips.find(x=>x.id===li.dataset.id),m=li.querySelector('[data-meta]');if(c&&m)m.textContent=fmtT(keptLen(c))+' of '+fmtT(c.dur)+((c.cuts||[]).length?' after cuts':'')+(pl.subOf(c)?' → plays alongside clip '+(clips.indexOf(pl.subOf(c).with)+1)+' at '+fx(pl.spd(c)):pl.ok.includes(c)?' → plays in '+fmtT(keptLen(c)/pl.spd(c)+fzSecs(c))+' at '+fx(pl.spd(c)):'')+(fzSecs(c)?' incl. '+fmtT(fzSecs(c))+' frozen':'')+(pl.spd(c)>LAPSE?' (timelapse)':'')});
+  document.querySelectorAll('#clipList .clip').forEach(li=>{const c=clips.find(x=>x.id===li.dataset.id),m=li.querySelector('[data-meta]');if(c&&m)m.textContent=fmtT(keptLen(c))+' of '+fmtT(c.dur)+((c.cuts||[]).length?' after cuts':'')+(pl.ok.includes(c)?' → plays in '+fmtT(keptLen(c)/pl.spd(c)+fzSecs(c))+' at '+fx(pl.spd(c)):'')+(fzSecs(c)?' incl. '+fmtT(fzSecs(c))+' frozen':'')+(pl.spd(c)>LAPSE?' (timelapse)':'')});
 }
 function scriptMeter(){const w=(E.script.match(/\S+/g)||[]).length,pl=plan(),L=pl.total?pl.len:S.prefs.target,sec=w/2.5;
   $('#scriptMeter').innerHTML=w?`<span><b>${w}</b> words ≈ <b>${fmtT(sec)}</b> spoken at a relaxed pace</span><span>${sec>L?'<span class="warn">About '+Math.ceil((sec-L)*2.5)+' words too long for '+fmtT(L)+'</span>':'Fits in '+fmtT(L)}</span>`:'<span>About 2.5 words a second: a 30-second reel holds roughly 70 words.</span>'}
@@ -781,7 +804,7 @@ async function run(mode){
     $('#progI').style.width='0%';if(mode!=='export')$('#prog').hidden=true;$('#expStatus').textContent='';
     if(!ok){running=null;setRunUI(false);setTimeout(drawIdle,60);updateTiming();return}
   }
-  drawSlotStill(pl.slots[0],0);
+  drawSceneStill(pl,0);
   if(tele){
     $('#prompterText').textContent=E.script||'Add a script in step 3 to see it scroll here.';$('#prompterText').style.transform='translateY(0)';
     const cd=$('#count');cd.hidden=false;for(const n of [3,2,1]){if(R.stop)break;cd.textContent=n;await new Promise(r=>setTimeout(r,1000))}cd.hidden=true;
@@ -818,38 +841,55 @@ async function run(mode){
   };
   const nextFrame=()=>new Promise(r=>requestAnimationFrame(r));
   const playV=async v=>{try{await v.play()}catch(e){v.muted=true;try{await v.play()}catch(e2){}}};
-  async function playSlot(sl,offset){
-    const ms=[sl.main,sl.sub].filter(Boolean).map(c=>{const sp=pl.spd(c),lapse=sp>LAPSE;return {c,R:pl.rectOf(c),sp,lapse,skim:lapse&&mode!=='export',sg:segsOf(c),j:0,done:false,acc:0,fz:freezesOf(c),fi:0,fzUntil:0,fzStart:0,fzLen:0,fzDone:0,fr:lapse&&mode==='export'?c.cache.frames:null,win:pl.winOf(c),le:0,ready:new Map(),asked:new Set(),shown:-1,last:null}});
-    const want=(m,i)=>{if(i<m.fr.length&&!m.asked.has(i)){m.asked.add(i);createImageBitmap(m.fr[i]).then(b=>m.ready.set(i,b)).catch(()=>{})}};
-    const keptAt=(m,el)=>{let rem=el,kp=0;for(const f of m.fzl){const reach=(f.x-kp)/m.sp;if(rem<reach){kp+=rem*m.sp;return kp}rem-=reach;kp=f.x;if(rem<f.secs)return kp;rem-=f.secs}return Math.min(keptLen(m.c),kp+rem*m.sp)};
-    for(const m of ms){if(m.skim){m.h=(await helpers(m.c,1))[0];m.fzl=freezesOf(m.c).map(f=>({x:keptPos(m.c,f.at),secs:f.secs}));m.total=keptLen(m.c)/m.sp+fzSecs(m.c);await seek(m.h,srcAt(m.c,0));continue}
-      if(m.lapse){for(let i=0;i<24;i++)want(m,i);const w0=performance.now();while(!m.ready.has(0)&&performance.now()-w0<3000)await new Promise(r=>setTimeout(r,10))}else{m.c.v.playbackRate=m.sp;if('preservesPitch' in m.c.v)m.c.v.preservesPitch=true}}
-    const inWin=(m,t)=>!m.win||m.win.some(([a,b])=>t>=a&&t<b);
-    await Promise.all(ms.filter(m=>!m.lapse&&inWin(m,0)).map(m=>playV(m.c.v)));
-    const main=ms[0],len=pl.slotLen(sl),seqm=pl.isSeq(sl);let el=0,last=performance.now();
-    while(!R.stop){
-      await nextFrame();const now=performance.now(),dt=(now-last)/1000;el+=dt;last=now;let seekM=null;
-      for(const m of ms){
-        const on=inWin(m,el);if(on)m.le+=dt;
-        if(!m.lapse&&!m.done&&!m.fzUntil){const v=m.c.v;if(!on&&!v.paused)v.pause();else if(on&&v.paused&&v.currentTime<m.sg[m.j][1]-0.05&&!v.ended&&!m.starting){m.starting=1;playV(v).finally(()=>{m.starting=0})}}
-        if(m.skim){const tg=srcAt(m.c,keptAt(m,m.le));if(!m.busy&&Math.abs(m.h.currentTime-tg)>0.02){m.busy=1;seek(m.h,tg).then(()=>{m.busy=0})}if(m.le>=m.total)m.done=true}
-        else if(m.lapse){const n=m.fr.length,i=Math.min(n-1,Math.floor(m.le*LFPS));for(let k=i;k<i+24;k++)want(m,k);for(let q=i;q>m.shown;q--)if(m.ready.has(q)){for(const [k,b] of m.ready)if(k<q){b.close&&b.close();m.ready.delete(k)}m.shown=q;m.last=m.ready.get(q);break}if(m.le>=n/LFPS)m.done=true}
-        else if(!m.done){const v=m.c.v,[sa,sb]=m.sg[m.j];
-          if(m.fzUntil){if(now<m.fzUntil)continue;m.fzDone+=m.fzLen;m.fzUntil=0;if(on&&v.currentTime<sb-0.05&&!v.ended)playV(v)}
-          const f=m.fz[m.fi];if(!m.fzUntil&&f&&f.at<=sb+0.001&&(v.currentTime>=Math.min(f.at,sb)-0.03||v.ended)){v.pause();m.fzUntil=now+f.secs*1000;m.fzStart=now;m.fzLen=f.secs;m.fi++;continue}
-          if(v.currentTime>=sb-0.03||v.ended){v.pause();m.acc+=sb-sa;if(m.j<m.sg.length-1){m.j++;if(!seekM)seekM=m}else m.done=true}}
-      }
-      for(const m of ms){if(m.skim){const h=m.h;drawBase(h,h.videoWidth,h.videoHeight,m.c.rot||0,m.R,zoomAt(m.c,h.currentTime,m.sp),angleAt(m.c,h.currentTime,m.sp))}else if(m.lapse){if(m.last)g.drawImage(m.last,m.R.x,m.R.y,m.R.w,m.R.h)}else drawBase(m.c.v,m.c.v.videoWidth,m.c.v.videoHeight,m.c.rot||0,m.R,zoomAt(m.c,m.c.v.currentTime,m.sp),angleAt(m.c,m.c.v.currentTime,m.sp))}
-      if(sl.sub)drawDivider(sl.lay);
-      const t=offset+Math.min(len,seqm||main.lapse?el:(main.acc+(main.done||main.fzUntil?0:Math.max(0,main.c.v.currentTime-main.sg[main.j][0])))/main.sp+main.fzDone+(main.fzUntil?(now-main.fzStart)/1000:0));
-      drawOverlay(t);onT(t);
-      if(seqm?el>=len||ms.every(m=>m.done):main.done)break;
-      if(seekM){const others=ms.filter(m=>m!==seekM&&!m.lapse&&!m.done&&!m.c.v.paused);others.forEach(m=>m.c.v.pause());
-        await holdStill(()=>seek(seekM.c.v,seekM.sg[seekM.j][0]));await Promise.all([seekM,...others].filter(m=>inWin(m,el)).map(m=>playV(m.c.v)));last=performance.now()}
-    }
-    for(const m of ms){if(m.skim)dropHelpers(m.c);else if(!m.lapse){m.c.v.pause();m.c.v.muted=false}for(const b of m.ready.values())b.close&&b.close()}
+  // one clock for the whole video; each clip plays inside its own scheduled time and holds a frame outside it
+  const MS=new Map(),total=pl.sched.total;
+  const want=(m,i)=>{if(i<m.fr.length&&!m.asked.has(i)){m.asked.add(i);createImageBitmap(m.fr[i]).then(b=>m.ready.set(i,b)).catch(()=>{})}};
+  const keptAt=(m,el)=>{let rem=el,kp=0;for(const f of m.fzl){const reach=(f.x-kp)/m.sp;if(rem<reach){kp+=rem*m.sp;return kp}rem-=reach;kp=f.x;if(rem<f.secs)return kp;rem-=f.secs}return Math.min(keptLen(m.c),kp+rem*m.sp)};
+  let clockT=0,last=performance.now();
+  const hs=async fn=>{const p=[...MS.values()].filter(m=>!m.lapse&&!m.c.v.paused);p.forEach(m=>m.c.v.pause());await holdStill(fn);p.forEach(m=>{if(!m.fzUntil)playV(m.c.v)});last=performance.now()};
+  async function member(c){
+    const sp=pl.spd(c),lapse=sp>LAPSE,q=pl.sched.map.get(c);
+    const m={c,R:pl.rectOf(c),sp,lapse,skim:lapse&&mode!=='export',sg:segsOf(c),j:0,done:false,started:false,fz:freezesOf(c),fi:0,fzUntil:0,start:q.start,end:q.end,dur:q.dur,
+      fr:lapse&&mode==='export'?c.cache.frames:null,ready:new Map(),asked:new Set(),shown:-1,last:null};
+    MS.set(c,m);
+    if(m.skim){m.fzl=freezesOf(c).map(f=>({x:keptPos(c,f.at),secs:f.secs}));await hs(async()=>{m.h=(await helpers(c,1))[0];await seek(m.h,srcAt(c,0))})}
+    else if(m.lapse){await hs(async()=>{for(let i=0;i<24;i++)want(m,i);const w0=performance.now();while(!m.ready.has(0)&&performance.now()-w0<3000)await new Promise(r=>setTimeout(r,10))})}
+    else{c.v.playbackRate=sp;if('preservesPitch' in c.v)c.v.preservesPitch=true}
+    return m;
   }
-  for(const sl of pl.slots){if(R.stop)break;await playSlot(sl,offset);offset+=pl.slotLen(sl)}
+  function drawM(c){const m=MS.get(c),R2=pl.rectOf(c);
+    if(m&&m.skim){const h=m.h;drawBase(h,h.videoWidth,h.videoHeight,c.rot||0,R2,zoomAt(c,h.currentTime,m.sp),angleAt(c,h.currentTime,m.sp))}
+    else if(m&&m.lapse){if(m.last)g.drawImage(m.last,R2.x,R2.y,R2.w,R2.h)}
+    else drawBase(c.v,c.v.videoWidth,c.v.videoHeight,c.rot||0,R2,zoomAt(c,c.v.currentTime,m?m.sp:1),angleAt(c,c.v.currentTime,m?m.sp:1));
+  }
+  function dropM(m){if(m.skim)dropHelpers(m.c);else if(!m.lapse){m.c.v.pause();m.c.v.muted=false}for(const b of m.ready.values())b.close&&b.close();MS.delete(m.c)}
+  while(!R.stop){
+    await nextFrame();const now=performance.now();clockT=Math.min(total,clockT+(now-last)/1000);last=now;const t=clockT;
+    const vis=sceneClips(sceneAt(pl,t)),soon=sceneClips(sceneAt(pl,Math.min(total,t+0.6)));
+    for(const c of [...vis,...soon])if(!MS.has(c)){await member(c);if(R.stop)break}
+    const seekQ=[];
+    for(const m of MS.values()){
+      const lt=Math.max(0,Math.min(m.dur,t-m.start));
+      if(m.skim){const tg=srcAt(m.c,keptAt(m,lt));if(!m.busy&&Math.abs(m.h.currentTime-tg)>0.02){m.busy=1;seek(m.h,tg).then(()=>{m.busy=0})}}
+      else if(m.lapse){const n=m.fr.length,i=Math.min(n-1,Math.floor(lt*LFPS));for(let k=i;k<i+24;k++)want(m,k);for(let q=i;q>m.shown;q--)if(m.ready.has(q)){for(const [k,b] of m.ready)if(k<q){b.close&&b.close();m.ready.delete(k)}m.shown=q;m.last=m.ready.get(q);break}}
+      else if(!m.done&&t>=m.start){
+        const v=m.c.v,[sa,sb]=m.sg[m.j];
+        if(t>m.end+1){v.pause();m.done=true;continue}
+        if(m.fzUntil){if(now<m.fzUntil)continue;m.fzUntil=0;if(v.currentTime<sb-0.05&&!v.ended)playV(v)}
+        else if(!m.started){m.started=true;playV(v)}
+        const f=m.fz[m.fi];if(f&&f.at<=sb+0.001&&(v.currentTime>=Math.min(f.at,sb)-0.03||v.ended)){v.pause();m.fzUntil=now+f.secs*1000;m.fi++;continue}
+        if(v.currentTime>=sb-0.03||v.ended){v.pause();if(m.j<m.sg.length-1){m.j++;seekQ.push(m)}else m.done=true}
+      }
+    }
+    const sc=sceneAt(pl,t);
+    if(sc.full)drawM(sc.full);else{g.fillStyle='#000';g.fillRect(0,0,cv.width,cv.height);if(sc.top)drawM(sc.top);if(sc.bottom)drawM(sc.bottom);drawDivider(pl.split)}
+    drawOverlay(t);onT(t);
+    for(const m of seekQ){await hs(()=>seek(m.c.v,m.sg[m.j][0]));if(!m.fzUntil)playV(m.c.v)}
+    for(const m of [...MS.values()])if(t>m.end+0.05&&!vis.includes(m.c)&&!soon.includes(m.c))dropM(m);
+    if(t>=total-1e-6)break;
+  }
+  for(const m of [...MS.values()])dropM(m);
+  offset=total;
   if(!R.stop&&pl.hold>0){
     const snap=document.createElement('canvas');snap.width=cv.width;snap.height=cv.height;snap.getContext('2d').drawImage(cv,0,0);
     const t0=performance.now();
@@ -1101,8 +1141,8 @@ document.addEventListener('click',e=>{
 });
 
 /* ---------- prefs ---------- */
-function seg(id,key,num){const el=$('#'+id);el.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||running)return;S.prefs[key]=num?+b.dataset.v:b.dataset.v;persist();applyPrefs();if(key==='fmt')setFormat();updateTiming();drawIdle()})}
-seg('tgtSeg','target',1);seg('fmtSeg','fmt');seg('fitSeg','fit');
+function seg(id,key,num){const el=$('#'+id);el.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||running)return;S.prefs[key]=num?+b.dataset.v:b.dataset.v;persist();applyPrefs();if(key==='fmt')setFormat();if(key==='split')renderClips();updateTiming();drawIdle()})}
+seg('tgtSeg','target',1);seg('fmtSeg','fmt');seg('fitSeg','fit');seg('splitSeg','split');
 $('#tgtNum').addEventListener('change',e=>{const v=Math.round(+e.target.value);if(v>=5&&v<=180){S.prefs.target=v;persist();applyPrefs();updateTiming()}else e.target.value=S.prefs.target});
 $('#clipMute').addEventListener('change',e=>{S.prefs.clipMute=e.target.checked;$('#clipVol').disabled=e.target.checked;if(running&&running.mode!=='record')setGains(false);persist()});
 $('#noSlow').addEventListener('change',e=>{S.prefs.noSlow=e.target.checked;persist();updateTiming()});
@@ -1113,7 +1153,7 @@ $('#handle').addEventListener('input',e=>{S.prefs.handle=e.target.value;drawIdle
 $('#safeChk').addEventListener('change',e=>{$('#safe').hidden=!e.target.checked});
 function applyPrefs(){
   const P=S.prefs;
-  for(const [id,k] of [['tgtSeg','target'],['fmtSeg','fmt'],['fitSeg','fit']])document.querySelectorAll('#'+id+' button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v)===String(P[k])));
+  for(const [id,k] of [['tgtSeg','target'],['fmtSeg','fmt'],['fitSeg','fit'],['splitSeg','split']])document.querySelectorAll('#'+id+' button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v)===String(P[k])));
   $('#tgtNum').value=P.target;$('#noSlow').checked=!!P.noSlow;$('#clipMute').checked=!!P.clipMute;$('#holdSecs').value=P.holdSecs||0;$('#clipVol').disabled=!!P.clipMute;$('#hookSecs').value=P.hookSecs;if(document.activeElement!==$('#handle'))$('#handle').value=P.handle||'';
   for(const k of ['voVol','clipVol','musVol']){$('#'+k).value=P[k];$('#'+k+'O').textContent=Math.round(P[k]*100)+'%'}
 }
